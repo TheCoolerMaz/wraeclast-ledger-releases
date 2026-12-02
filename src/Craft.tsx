@@ -8,6 +8,7 @@ import { SubNav } from "./SubNav";
 import { ItemCard, CardSection, CardLine, RARITY_BY_INDEX } from "./ItemCard";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, divPrices, fmtPrice, looksLikeItem, prefs, type CraftStatus, type MarketRow } from "./api";
+import { downloadCraftData, onDownloadEnd, useDownloads } from "./dataDownload";
 import type { Liquidity } from "./CraftPremade";
 import type { PlanReq } from "./recipeGoal";
 import { attemptStart } from "./recipePlay";
@@ -153,7 +154,6 @@ export function Craft({
 }) {
   const [status, setStatus] = useState<CraftStatus | null>(null);
   const [groups, setGroups] = useState<BaseGroup[] | null>(null);
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const [poolId, setPoolId] = useState<string>(() => prefs.getStr("craft.pool") ?? "1");
@@ -193,7 +193,9 @@ export function Craft({
   const [fluxTo, setFluxTo] = useState<FluxTo>("chaos");
   const [anointName, setAnointName] = useState(() => prefs.getStr("craft.anoint") ?? "");
   useEffect(() => prefs.setStr("craft.anoint", anointName), [anointName]);
-  const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
+  // the crafting data download, shared with the first-run dialog (dataDownload.ts)
+  const dl = useDownloads().craft;
+  const busy = dl.running;
   const [cfg, setCfg] = useState<Settings>(DEFAULT_SETTINGS);
   const [lord, setLord] = useState<Lord | "">("");
   const [revealOpts, setRevealOpts] = useState<RevealOption[] | null>(null);
@@ -286,6 +288,8 @@ export function Craft({
   useEffect(() => {
     loadData().catch((e) => setErr(String(e)));
   }, [loadData]);
+  // a download ends (started here or in the first-run dialog): files may have been saved even on an error
+  useEffect(() => onDownloadEnd("craft", () => void loadData().catch(() => {})), [loadData]);
 
   useEffect(() => {
     if (!league) return;
@@ -669,21 +673,9 @@ export function Craft({
     return ps.every((p) => p != null) ? ps.reduce((s, p) => s + p!, 0) : null;
   }, [step, prices]);
 
-  const download = async () => {
-    setBusy(true);
+  const download = () => {
     setErr(null);
-    const off = await api.onCraftProgress(setProgress);
-    try {
-      setStatus(await api.craftRefresh());
-      await loadData();
-    } catch (e) {
-      setErr(String(e));
-      await loadData().catch(() => {});
-    } finally {
-      off();
-      setProgress(null);
-      setBusy(false);
-    }
+    downloadCraftData().catch((e) => setErr(String(e)));
   };
 
   const unweighted = useMemo(() => [...new Set((pool?.mods ?? []).filter((m) => m.unweighted).map((m) => m.text))], [pool]);
@@ -702,7 +694,7 @@ export function Craft({
           disabled={busy}
           title={`Download the crafting data (about ${Math.ceil((status.due * 5) / 60)} min)`}
         >
-          {busy ? (progress ? `Downloading ${progress.done} of ${progress.total}…` : "Downloading…") : status.present ? `Update (${status.due})` : "Download crafting data"}
+          {busy ? (dl.total ? `Downloading ${dl.done} of ${dl.total}…` : "Downloading…") : status.present ? `Update (${status.due})` : "Download crafting data"}
         </button>
       )}
     </>

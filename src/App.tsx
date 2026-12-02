@@ -14,6 +14,7 @@ import { DataHealth } from "./DataHealth";
 import { Updater } from "./Updater";
 import { ApiMeter } from "./ApiMeter";
 import { TooltipLayer } from "./Tooltip";
+import { FirstRunData } from "./FirstRunData";
 import "./App.css";
 
 type Tab = "market" | "flips" | "trade" | "gold" | "character" | "craft";
@@ -279,6 +280,7 @@ export default function App() {
         <DataHealth league={league} refreshKey={refreshKey} />
         <ApiMeter />
       </footer>
+      <FirstRunData />
       <TooltipLayer />
     </div>
   );

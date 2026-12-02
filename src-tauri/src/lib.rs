@@ -333,8 +333,30 @@ fn trade_data_status() -> TradeDataStatus {
 /// old (one click; nothing automatic).
 #[tauri::command]
 async fn trade_data_refresh() -> CmdResult<TradeDataStatus> {
+    let _one = OneAtATime::take(&TRADE_DATA_RUNNING, "The trade data is already downloading.")?;
     trade::refresh_static_many(&trade::static_data::Kind::ALL).await.map_err(err)?;
     Ok(trade_data_status_now())
+}
+
+static TRADE_DATA_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CRAFT_DATA_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Holds a download's flag while it runs (a second click, or the first-run dialog and a tab, are refused), and
+/// clears it however the download ends.
+struct OneAtATime(&'static std::sync::atomic::AtomicBool);
+
+impl OneAtATime {
+    fn take(flag: &'static std::sync::atomic::AtomicBool, busy: &str) -> CmdResult<Self> {
+        use std::sync::atomic::Ordering;
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).map_err(|_| busy.to_string())?;
+        Ok(OneAtATime(flag))
+    }
+}
+
+impl Drop for OneAtATime {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 
 /// Item names / base types for the search box's autocomplete (cached file; None if missing).
@@ -705,6 +727,7 @@ fn craft_status() -> craft::Status {
 /// automatic). Emits `craft-progress` {done, total, name} after each.
 #[tauri::command]
 async fn craft_refresh(app: tauri::AppHandle) -> CmdResult<craft::Status> {
+    let _one = OneAtATime::take(&CRAFT_DATA_RUNNING, "The crafting data is already downloading.")?;
     craft::refresh(|done, total, name| {
         let _ = app.emit("craft-progress", serde_json::json!({ "done": done, "total": total, "name": name }));
     })

@@ -1,6 +1,6 @@
 [package]
 name = "wraeclast-ledger"
-version = "0.1.1"
+version = "0.1.2"
 description = "PoE2 currency advisor: market, spreads, trade, crafting and builds"
 authors = ["you"]
 edition = "2024"

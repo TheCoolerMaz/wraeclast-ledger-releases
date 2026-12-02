@@ -25,6 +25,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { defaultState, FilterGroupView, StatFiltersView } from "./TradeFilters";
 import { BuildLine, PRICE_SORT, ScoreLine, SortPicker, sortRows, type PutOn, type SortMode } from "./TradeBuild";
 import type { FindBestOut, PobBuild, PobScore, PobStatus } from "./api";
+import { downloadTradeData, onDownloadEnd, useDownloads } from "./dataDownload";
 import { FindBestPanel, FindBestTable } from "./TradeFindBest";
 import type { PriceFocus } from "./craftRecipes";
 import { applyFocus, compsSummary, fmtAge as fmtHours, tierMismatches } from "./priceFocus";
@@ -285,7 +286,7 @@ export function Trade({
   const [defs, setDefs] = useState<FilterDefs | null>(null);
   const [items, setItems] = useState<TradeItemEntry[] | null>(null);
   const [limits, refreshLimits] = useTradeLimits();
-  const [busy, setBusy] = useState<"" | "data" | "search" | "fetch" | "paste">("");
+  const [busy, setBusy] = useState<"" | "search" | "fetch" | "paste">("");
 
   // The one filter state, and the pasted item it was filled from (memory only).
   const [state, setState] = useState<FilterState>(() => defaultState());
@@ -390,18 +391,12 @@ export function Trade({
 
   const statusOptions = STATUSES.map(([id, label]) => [id, defs?.statuses.find((o) => o.id === id)?.text ?? label] as const);
 
-  const downloadData = async () => {
-    setBusy("data");
+  // the trade data download, shared with the first-run dialog (dataDownload.ts)
+  const dataDl = useDownloads().trade;
+  useEffect(() => onDownloadEnd("trade", () => (refreshLocal(), refreshLimits())), [refreshLocal, refreshLimits]);
+  const downloadData = () => {
     setDataErr(null);
-    try {
-      setData(await api.tradeDataRefresh());
-      refreshLocal();
-    } catch (e) {
-      setDataErr(String(e));
-    } finally {
-      setBusy("");
-      refreshLimits();
-    }
+    downloadTradeData().catch((e) => setDataErr(String(e)));
   };
 
   /** One fetch request: the next 10 listings of the current search. */
@@ -689,8 +684,8 @@ export function Trade({
               <span className="muted">
                 {problem === "missing" ? "Trade item data missing (names, stats, filters)." : "Trade item data is over a week old."}
               </span>
-              <button onClick={downloadData} disabled={busy !== "" || !!dataBlock} title={dataBlock ?? "Download the trade site's item names, stats and filters (only what's missing or a week old)"}>
-                {busy === "data" ? "Downloading…" : problem === "missing" ? "Download" : "Refresh"}
+              <button onClick={downloadData} disabled={busy !== "" || dataDl.running || !!dataBlock} title={dataBlock ?? "Download the trade site's item names, stats and filters (only what's missing or a week old)"}>
+                {dataDl.running ? "Downloading…" : problem === "missing" ? "Download" : "Refresh"}
               </button>
             </div>
           )}
