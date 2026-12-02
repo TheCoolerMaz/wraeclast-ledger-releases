@@ -1,0 +1,133 @@
+/* Market, Flips (Simple and Advanced, the detail panel) and Gold. */
+main.gold { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, var(--page-max)); justify-content: center; overflow: hidden; }
+main.gold .note { margin: 0 12px 4px; }
+main.gold .board { border-right: none; border-top: 1px solid var(--line); }
+main.gold .gold-help { margin: 6px 12px 8px; max-width: 140ch; }
+main.gold .gold-settings { border-top: 0; }
+/* a settings group's start: "Omen guesses" after "Vendor pays" */
+.ctl-sep { padding-left: var(--sp-4); border-left: 1px solid var(--line); }
+/* The answer panel (Gold): its own surface, so the answer reads apart from the settings and table. */
+.gold-hero { display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-5) var(--sp-5); margin: var(--sp-4) var(--sp-4) var(--sp-1); flex-wrap: wrap; background: var(--panel); border-radius: var(--r-md); }
+.gold-answer { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 200px; }
+.gold-big { font-family: var(--serif); font-size: var(--fs-hero); font-weight: 600; color: var(--accent); line-height: 1.05; }
+/* the steps stay beside the answer down to ~1000 px */
+.gold-recipe { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; max-width: 120ch; flex: 1 1 360px; min-width: 0; }
+.gold-recipe b { color: var(--text); }
+main.gold td.gold-rate { color: var(--accent); font-weight: 600; }
+/* what the Prices choice means, its own line at the end of the settings row */
+.flip-controls .rf-basis-line { flex: 1 1 100%; }
+main.gold td.gold-rate.down { color: var(--down); font-weight: 400; }
+/* Flips: the cards' column count follows the tab's width (a container query on main), not the space
+   left beside the detail panel, so opening the panel narrows the cards instead of dropping a column;
+   the content sits in the centred page column like Gold. */
+main.flips { display: grid; grid-template-columns: minmax(0, 1fr) 0px; grid-template-rows: auto 1fr; overflow: hidden; container: flips / inline-size; transition: grid-template-columns 200ms ease-out; }
+main.flips.with-detail { grid-template-columns: minmax(0, 1fr) 400px; }
+/* the detail panel slides in as its column opens */
+.flip-detail { animation: panel-in 200ms ease-out; }
+@keyframes panel-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { main.flips { transition: none; } .flip-detail { animation: none; } }
+main.flips .flip-controls { grid-column: 1 / -1; }
+main.flips.flips-simple { grid-template-rows: 1fr; }
+main.flips.flips-simple .simple-wrap, main.flips.flips-simple .flip-detail { border-top: 0; }
+/* All markets shows one table at a time (Range flips | Loops), full height */
+.flip-tables { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.flip-controls.adv-controls { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
+.adv-controls .numin input { width: 64px; }
+.adv-show { flex: 0 0 auto; }
+/* All markets: the tables and the settings row in the centred page column too */
+.flip-tables > section { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-2) max(var(--sp-4), calc((100% - var(--page-max)) / 2)) 0; border-top: 1px solid var(--line); }
+main.flips:not(.flips-simple) > .flip-controls { padding-inline: max(var(--sp-4), calc((100% - var(--page-max)) / 2)); }
+main.flips h3 { margin: 4px 0 2px; font-size: var(--fs-md); font-weight: 600; }
+main.flips .small { margin: 0 0 6px; max-width: 120ch; }
+.flip-detail { position: relative; border-left: 1px solid var(--line); border-top: 1px solid var(--line); overflow: auto; padding: var(--sp-4) var(--sp-5) var(--sp-5); min-height: 0; background: var(--panel); }
+.flip-detail .close { position: absolute; top: 6px; right: 8px; padding: 0 8px; font-size: var(--fs-xl); line-height: 22px; }
+.detail-panel h3 { margin: 2px 28px 2px 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; }
+.detail-panel h4 { margin: 14px 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin-top: 8px; }
+.stats.one { grid-template-columns: 1fr; }
+.stat { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-sm); border-bottom: 1px dotted var(--grid); padding: 2px 0; }
+.stat .v { text-align: right; }
+.note.warn { border-left-color: var(--warn); color: var(--text); }
+.minibars, .miniline { width: 100%; display: block; margin-top: 4px; }
+.minibars .bar { fill: var(--vol); }
+.minibars .bar.neg { fill: rgba(224, 103, 95, 0.45); }
+.minibars .bar.lo { fill: var(--up); }
+.minibars .bar.hi { fill: var(--accent); }
+.minibars .axis { stroke: var(--line); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
+.miniline polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.miniline .hit { fill: transparent; }
+.axis-labels { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted); }
+.flip-controls { display: flex; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); flex-wrap: wrap; }
+.flip-controls .small { margin: 0; }
+
+/* Simple flips view */
+.simple-wrap { overflow: auto; min-height: 0; border-top: 1px solid var(--line); }
+.simple { padding: var(--sp-4) var(--sp-5) var(--sp-6); max-width: var(--page-max); margin-inline: auto; }
+.simple-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin-bottom: var(--sp-3); }
+.simple-settings .numin input { width: 64px; }
+.simple-settings .stale { color: var(--down); }
+.simple-title { margin: var(--sp-5) 0 var(--sp-1); font-size: var(--fs-lg); font-weight: 600; }
+.simple-title .small { font-weight: 400; }
+.simple-help { margin: 0 0 var(--sp-3); }
+.cards { display: grid; grid-template-columns: repeat(var(--card-cols, 1), minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
+@container flips (min-width: 960px) { .cards { --card-cols: 2; } }
+@container flips (min-width: 1500px) { .cards { --card-cols: 3; } }
+.card { border: 1px solid transparent; border-radius: var(--r-md); padding: var(--sp-4); background: var(--raised); cursor: pointer; }
+.card:hover { border-color: var(--line-strong); }
+.card.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); }
+.card-head > b { font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; }
+/* The card's answer: the rate it earns, then what one trip makes and how long it takes. */
+.card-answer { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0 var(--sp-3); }
+.card-rate { font-family: var(--serif); font-size: 30px; font-weight: 600; color: var(--accent); line-height: 1; white-space: nowrap; }
+.card-rate small { font-family: var(--sans); font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
+.card-sub { color: var(--muted); }
+.card-sub b { color: var(--text); font-weight: 600; }
+.card-sub b.up { color: var(--up); }
+.card-foot { margin-top: var(--sp-3); font-size: var(--fs-xs); color: var(--muted); }
+.orders { display: grid; gap: var(--sp-2); font-size: var(--fs-md); }
+.tag { display: inline-block; width: 40px; text-align: center; font-size: var(--fs-xs); border-radius: var(--r-sm); margin-right: var(--sp-2); padding: 1px 0; font-weight: 600; }
+.tag.buy { background: rgba(95, 191, 122, 0.18); color: var(--up); }
+.tag.sell { background: rgba(214, 167, 86, 0.18); color: var(--accent); }
+.badges { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-3); }
+.badges:empty { display: none; }
+.badge { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 10px; border: 0; background: var(--raised-2); color: var(--muted); }
+.badge.good { background: rgba(95, 191, 122, 0.14); color: var(--up); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); }
+.pos { font-size: var(--fs-xs); padding: 0 5px; border-radius: 8px; margin-left: 2px; }
+.pos.better { background: rgba(95, 191, 122, 0.15); color: var(--up); }
+.pos.crowd { background: rgba(138, 147, 160, 0.15); color: var(--muted); }
+.alts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-2); }
+.alts .alt { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 10px; background: transparent; border-color: var(--line); color: var(--muted); }
+.alts .alt.on { border-color: var(--accent); color: var(--accent); }
+.card-meta { display: flex; align-items: baseline; gap: 8px; }
+main.flips .card-meta .small { margin: 0; }
+.hide-btn { font-size: var(--fs-xs); padding: 0 5px; border-color: transparent; background: transparent; color: var(--muted); opacity: 0.5; }
+.card:hover .hide-btn { opacity: 1; }
+.hide-btn:hover:not(:disabled) { color: var(--down); }
+.pin-btn { font-size: var(--fs-xs); padding: 0 5px; border-color: transparent; background: transparent; color: var(--muted); opacity: 0.5; }
+.card:hover .pin-btn { opacity: 1; }
+.pin-btn:hover:not(:disabled) { color: var(--accent); }
+.pin-btn.on { opacity: 1; color: var(--accent); }
+.card.pinned { box-shadow: inset 3px 0 0 var(--accent); }
+.card.stub { cursor: default; }
+.linkbtn { font-size: var(--fs-xs); font-weight: 400; padding: 0; border: none; background: none; color: var(--accent); }
+.linkbtn:hover { text-decoration: underline; }
+.legs { margin: 4px 0 2px 18px; padding: 0; font-size: var(--fs-sm); }
+table.opts { font-size: var(--fs-xs); margin-top: 4px; }
+table.opts th, table.opts td { padding: 2px 4px; }
+table.opts tr.sel { background: var(--sel); }
+table.opts.edge { width: 100%; }
+table.opts.edge td { vertical-align: top; }
+table.opts.edge td:first-child { white-space: normal; }
+
+.tag.instant { background: rgba(110, 150, 220, 0.18); color: #8fb3ee; }
+.card.loop .flow { margin: 0 0 var(--sp-2); }
+.card.loop .edge { margin-top: var(--sp-2); }
+ol.loop-legs { margin: 0; padding-left: 18px; display: grid; gap: var(--sp-2); font-size: var(--fs-md); }
+ol.loop-legs li::marker { color: var(--muted); }
+
+
+
+.gold-recipe .rf-arb, .gold-answer .rf-arb { color: var(--warn); }
+.gold-answer .rf-arb { max-width: 36ch; }

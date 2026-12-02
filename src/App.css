@@ -1,0 +1,8 @@
+@import "./styles/base.css";
+@import "./styles/item.css";
+@import "./styles/economy.css";
+@import "./styles/character.css";
+@import "./styles/trade.css";
+@import "./styles/craft.css";
+@import "./styles/tree.css";
+@import "./styles/solver.css";

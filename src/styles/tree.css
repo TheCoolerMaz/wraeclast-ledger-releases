@@ -1,0 +1,74 @@
+/* Tree tab: canvas, panel, result. */
+.tree-variant { display: grid; gap: 4px; margin-bottom: 6px; }
+/* Tree tab */
+.tree-main { display: grid; grid-template-columns: 1fr 400px; overflow: hidden; }
+.tree-canvas-wrap { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.tree-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+.tree-canvas:active { cursor: grabbing; }
+.tree-msg { margin: 16px; }
+.tree-search { position: absolute; top: 8px; left: 8px; display: flex; gap: 8px; align-items: center; background: var(--overlay); padding: 4px 6px; border-radius: 4px; }
+.tree-search input { width: 260px; }
+.tree-search .small { margin: 0; }
+.tree-legend { position: absolute; bottom: 8px; left: 8px; display: flex; gap: 12px; align-items: center; background: var(--overlay); padding: 4px 8px; border-radius: 4px; margin: 0; }
+.tree-legend .lg { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: -1px; }
+.lg.kept { background: var(--accent); }
+.lg.added { background: var(--up); }
+.lg.removed { border: 2px solid var(--down); }
+.lg.req { border: 2px solid var(--mark-req); }
+.lg.avoid { border: 2px solid var(--mark-avoid); }
+.tree-panel { --field-label: 72px; grid-template-columns: minmax(0, 1fr); border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-5); display: grid; gap: var(--sp-2); align-content: start; }
+.tree-panel h4 { margin: 6px 0 2px; font-size: var(--fs-sm); font-weight: 600; }
+.tree-panel .small { margin: 0; }
+.tree-panel .note { margin: 0; }
+.tree-row select { max-width: 210px; }
+.tree-row input.num { width: 64px; }
+.tree-game { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; min-width: 0; }
+.tree-dir { width: 100%; font-size: var(--fs-sm); }
+.tree-settings { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 6px; }
+.tree-marks { display: grid; gap: 1px; }
+.tree-mark { display: flex; justify-content: space-between; gap: 8px; }
+.tree-mark .linkbtn { font-size: var(--fs-sm); text-align: left; }
+.tree-result { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 6px; }
+.tree-result h4 { margin: 0; }
+.tree-stats { border-collapse: collapse; font-size: var(--fs-sm); }
+.tree-stats td, .tree-stats th { padding: 1px 6px; }
+.tree-stats th { color: var(--muted); font-weight: 400; text-align: right; }
+.tree-stats td:first-child { padding-left: 0; }
+.tree-help { line-height: 1.45; border-top: 1px solid var(--line); padding-top: 8px; }
+.tree-tip { position: absolute; z-index: 5; max-width: 340px; pointer-events: none; background: rgba(14, 16, 19, 0.96); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; display: grid; gap: 2px; }
+.tree-tip .small { margin: 0; }
+.tree-tip-name { color: var(--accent); font-weight: 600; }
+.tree-tip-line { font-size: var(--fs-sm); color: #9fb4d8; }
+.tree-why { color: var(--muted); }
+.tree-buildline { display: grid; gap: 4px; }
+.tree-zero { color: var(--warn); }
+.sv-paste { display: flex; flex-direction: column; gap: 4px; }
+
+/* Tree tab: the settings fold while a result is showing. */
+.tree-fold > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); padding: 4px 0; border-top: 1px solid var(--line); }
+.tree-fold:not([open]) > summary { color: var(--muted); font-weight: 400; }
+.tree-fold > .tree-settings { border-top: none; }
+
+/* Tree panel: the goal, the plans, the running state, the result's headline */
+.tree-goal { display: grid; gap: 4px; }
+.tree-plan { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+/* the Optimise card: its title with the tree it works from, the task switch, the aim, the task */
+.tree-opt { gap: var(--sp-2); }
+.tree-opt-head { display: grid; gap: 2px; min-width: 0; }
+.tree-opt-head h4 { margin: 0; }
+/* in the rail the card is the rail's main content: no box of its own; the aim's four buttons as wide as
+   their words (equal columns cut "Balanced" at 1280 px) */
+.tree-panel-rail .tree-opt { border: none; padding: 0; }
+.tree-panel-rail .tree-goal .seg-fill { grid-auto-columns: auto; }
+.tree-plan h4 { margin: 0; }
+.tree-plan .num { width: 56px; }
+.tree-running { border-color: var(--accent); }
+.tree-headline { font-size: var(--fs-md); font-weight: 600; line-height: 1.35; }
+.tree-goal .seg-fill button { font-size: var(--fs-xs); }
+/* the panel's grids are as wide as the panel (an implicit auto column grows to the widest child's
+   min-content in WebKit at a 300 px panel) */
+.tree-settings, .tree-result, .tree-goal, .tree-plan { grid-template-columns: minmax(0, 1fr); }
+.tree-game .tree-row { flex-wrap: wrap; }
+.tree-panel .tree-stats { width: 100%; }
+.tree-panel .tree-stats td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.tree-panel .tree-stats td, .tree-panel .tree-stats th { padding-left: 4px; padding-right: 4px; }

@@ -1,0 +1,191 @@
+/* Character tab: the character bar, its views (Items / Tree / Skills), the paper doll, plans. */
+/* Three columns under one top bar: [name | Items Tree Skills | actions], then
+   [rail | view | right panel]. The rail (the class / level line, the levelling plan, other trees, the stats of
+   the tree in use) and the right panel (the view's detail: the picked item, gem advice, the Tree
+   view's optimiser) are the same width and start on the same line, so the view is centred between them. */
+main.character { --ch-col: clamp(300px, 21vw, 400px); overflow: hidden; }
+main.character.ch-shell {
+  display: grid; grid-template-columns: var(--ch-col) minmax(0, 1fr) var(--ch-col); grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "who nav acts" "dr dr dr" "rail view side";
+}
+.ch-top { grid-row: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); min-height: 48px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.ch-top-who { grid-area: who; padding: 0 var(--sp-4) 0 10px; border-right: 1px solid var(--line); }
+.ch-shell > .ch-nav { grid-area: nav; padding: 0 var(--sp-5); min-height: 48px; }
+.ch-top-acts { grid-area: acts; justify-content: flex-end; padding: 0 var(--sp-4); border-left: 1px solid var(--line); }
+.ch-drawers { grid-area: dr; min-width: 0; }
+.ch-drawers:empty { display: none; }
+.ch-rail { grid-area: rail; min-height: 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-5); padding: var(--sp-4); background: var(--panel); border-right: 1px solid var(--line); }
+.ch-shell > .ch-panel { grid-area: view; }
+.ch-noplan > .ch-panel { grid-column: view-start / side-end; }
+.ch-shell > .ch-tree { grid-column: view-start / side-end; grid-row: rail; min-width: 0; }
+.ch-side { grid-area: side; min-height: 0; min-width: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-content: start; padding: var(--sp-4); background: var(--panel); border-left: 1px solid var(--line); }
+.ch-side-host { display: grid; gap: var(--sp-3); }
+.ch-side-host:empty { display: none; }
+.ch-side .ch-item-col, .ch-side .ch-item { max-width: none; min-width: 0; }
+.ch-side .ch-gem-advice { margin-top: 0; }
+.ch-side-empty { padding: var(--sp-2) 0; }
+/* who: the name as a switcher, its class / level line, a plan's level, the actions */
+.ch-who { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.ch-top-who .row { flex-wrap: nowrap; min-width: 0; }
+.ch-top-who .ch-name-input { min-width: 0; flex: 1 1 auto; }
+.ch-who-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.ch-who .row { flex-wrap: nowrap; }
+.ch-who input.num { width: 4em; }
+.ch-who .row > .field-label:first-child { flex: none; width: auto; }
+/* the character switcher: its name in the serif as the face, a transparent select over it (sized to the name
+   in every engine; field-sizing isn't in WebKitGTK) */
+.ch-pick-wrap { position: relative; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-sm); cursor: pointer; }
+.ch-pick-wrap:hover { border-color: var(--line-strong); }
+.ch-pick-wrap:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ch-pick-face { font-family: var(--serif); font-size: var(--fs-2xl); font-weight: 600; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 30px; }
+.ch-pick-wrap::after { content: ""; flex: none; width: 10px; height: 6px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23929baa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center; }
+.ch-pick, .ch-pick:disabled { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ch-pick:focus-visible { outline: none; }
+.ch-pick-wrap:has(.ch-pick:disabled) { opacity: 0.55; cursor: default; border-color: transparent; }
+.ch-pick:disabled { cursor: default; }
+.ch-who .badge.plan { margin-left: 0; }
+.ch-summary { font-size: var(--fs-sm); }
+/* the actions: when the build was updated, the update button, the ⋯ menu (or a delete's confirm) */
+.ch-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; }
+.ch-acts > .small { flex: 1 1 100%; text-align: right; }
+.ch-age { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+/* rail sections */
+.rail-sec { display: grid; gap: var(--sp-2); align-content: start; }
+.rail-sec > h4 { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.rail-stats { display: grid; }
+.rail-stats .stat.key { font-weight: 600; }
+.rail-stats .stat .muted { font-weight: 400; }
+/* the character's trees: the one in use raised */
+.rail-other { width: 100%; display: grid; gap: 2px; text-align: left; padding: 6px 8px; background: none; border-color: transparent; position: relative; }
+.rail-other.on { background: var(--raised-2); border-color: var(--line-strong); }
+.rail-other:hover:not(:disabled) { background: var(--raised); }
+.rail-other.on:hover:not(:disabled) { background: var(--raised-2); }
+.rail-stop-head { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.rail-stop-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-xs); }
+.rail-other .rail-stop-name { color: var(--text); font-size: var(--fs-sm); }
+.rail-stop-pts { margin-left: auto; flex: none; font-size: var(--fs-xs); color: var(--muted); }
+.rail-stop-stats { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); font-size: var(--fs-xs); color: var(--muted); }
+.rail-others { display: grid; gap: 2px; }
+/* the Tree view's optimiser in the rail (Tree portals it): the Tree panel's rules, without its pane */
+.ch-rail-host .tree-panel-rail { border-left: none; background: none; padding: 0; overflow: visible; }
+.ch-rail-host:empty { display: none; }
+.rail-sec .tree-game { margin-top: 0; }
+/* narrow windows: the same top bar (the name as wide as it is), the rail a strip above the view (its sections
+   side by side, the stats in two columns), the right panel beside the view */
+@media (max-width: 1180px) {
+  main.character.ch-shell { grid-template-columns: max-content minmax(0, 1fr) var(--ch-col); grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "who nav acts" "dr dr dr" "rail rail rail" "view view side"; }
+  .ch-top-who { max-width: 40vw; }
+  .ch-top-acts { border-left: none; }
+  .ch-shell > .ch-nav { padding: 0 var(--sp-3); }
+  .ch-shell > .ch-tree { grid-row: view; }
+  .ch-rail { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3) var(--sp-5); max-height: 30vh; border-right: none; border-bottom: 1px solid var(--line); }
+  .ch-rail > * { flex: 1 1 240px; }
+  .ch-rail > .rail-sec:has(.rail-stats) { flex-basis: 420px; }
+  .ch-rail > .ch-rail-host { flex-basis: 420px; }
+  .rail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-5); }
+  .rail-foot { margin-top: 0; }
+}
+/* short windows (the minimum is 900 × 560): the strip keeps to about one row of its sections and scrolls, so the
+   view (the Tree canvas above all) keeps most of the height (else the canvas is ~140 px tall at 560) */
+@media (max-width: 1180px) and (max-height: 760px) {
+  .ch-rail { max-height: 124px; padding-block: var(--sp-3); }
+}
+.ch-skill-head .dps-skill { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ch-skill-head .dps-skill > .row { flex: none; flex-wrap: nowrap; }
+.ch-skill-head .dps-skill select { width: 320px; }
+/* an update in progress (a newer code, or from the game, and what changes), under the bar */
+.ch-drawer { padding: var(--sp-3) var(--sp-4); background: var(--panel); border-bottom: 1px solid var(--line); }
+.ch-drawer .ch-edit { max-width: var(--page-max); }
+.ch-err { margin: var(--sp-2) var(--sp-4) 0; }
+.ch-panel { min-width: 0; overflow: auto; align-content: start; justify-items: center; padding: var(--sp-4) var(--sp-5) var(--sp-5); display: grid; gap: var(--sp-3); }
+.ch-noplan .ch-panel { justify-items: stretch; }
+.ch-noplan .ch-panel > * { max-width: 900px; }
+/* the Tree view fills the middle and the right panel */
+.ch-tree > .tree-main { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) var(--ch-col); }
+/* Skills view */
+.ch-skills { display: grid; gap: var(--sp-3); max-width: 100%; }
+.ch-skill-table { width: auto; }
+.ch-skill-table .linkbtn { padding: 0; font-size: inherit; }
+.ch-skill-table td:last-child { font-size: var(--fs-sm); }
+.ch-skill-sub { color: var(--muted); font-size: var(--fs-xs); }
+.ch-skill-table td { vertical-align: top; border-bottom: 1px solid var(--line); }
+.ch-skill-table td:first-child { max-width: 320px; white-space: normal; }
+.ch-skill-table th.num, .ch-skill-table td.num { text-align: right; }
+.ch-skill-name { font-weight: 600; }
+.ch-skill-table tr.on .ch-skill-name { color: var(--accent); }
+.ch-skill-table tr.dim td { color: var(--muted); }
+.ch-supports { white-space: normal !important; max-width: 520px; }
+.ch-gem.off { text-decoration: line-through; color: var(--muted); }
+.ch-skill-table .accent { color: var(--accent); }
+.ch-skill-table .badge { margin-left: var(--sp-2); }
+.ch-panel > .small { margin: 0; max-width: 110ch; }
+.ch-panel .note { margin: 0; }
+/* Character tab gear: a paper doll laid out like the in-game inventory, item detail beside it */
+.ch-gear-head { display: flex; align-items: center; gap: 12px; }
+.ch-gear-head .seg button { font-size: var(--fs-xs); padding: 2px 8px; }
+.ch-gear-cols { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-start; min-width: 0; max-width: 100%; }
+.ch-gear-cols > div { flex: 0 1 560px; min-width: 0; }
+.ch-doll {
+  display: grid; gap: 6px;
+  /* the in-game proportions (118 / 86 / 128 / 86 / 118 px at full size), scaling down with the middle column */
+  grid-template-columns: minmax(0, 118fr) minmax(0, 86fr) minmax(0, 128fr) minmax(0, 86fr) minmax(0, 118fr);
+  width: min(560px, 100%);
+  grid-template-rows: 92px 124px 74px;
+  grid-template-areas: "w1 r3 helm amu w2" "w1 r1 body r2 w2" "glo . belt . boo";
+}
+.ch-doll .ch-slot:is([data-area="r1"], [data-area="r2"], [data-area="r3"], [data-area="amu"]) { align-self: center; height: 86px; }
+.ch-belt-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; width: min(560px, 100%); }
+.ch-belt-row .ch-slot { min-height: 58px; }
+.ch-jewels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr)); gap: 6px; margin-top: 6px; width: min(560px, 100%); }
+.ch-jewels .ch-slot { min-height: 46px; }
+.ch-slot {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 4px 6px; min-width: 0; text-align: center; font: inherit; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; overflow: hidden;
+}
+.ch-slot.empty { border-style: dashed; cursor: default; opacity: 0.6; color: var(--muted); }
+.ch-slot.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ch-slot.inactive { opacity: 0.5; }
+.ch-slot.copied { border-color: var(--up); box-shadow: inset 0 0 0 1px var(--up); }
+.ch-slot-label { font-size: var(--fs-xs); color: var(--muted); font-weight: 500; }
+.ch-slot-name { font-family: var(--serif); font-size: var(--fs-md); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.ch-slot-base { font-size: var(--fs-xs); color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
+.ch-slot.r-normal .ch-slot-name, .ch-item.r-normal .ch-item-name { color: var(--r-normal); }
+.ch-slot.r-magic .ch-slot-name, .ch-item.r-magic .ch-item-name { color: var(--r-magic); }
+.ch-slot.r-rare .ch-slot-name, .ch-item.r-rare .ch-item-name { color: var(--r-rare); }
+.ch-slot.r-unique .ch-slot-name, .ch-item.r-unique .ch-item-name { color: var(--r-unique); }
+.ch-item { flex: 1 1 280px; min-width: 260px; max-width: 460px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); text-align: center; }
+.ch-item-col { flex: 1 1 280px; min-width: 260px; max-width: 460px; display: grid; gap: 8px; }
+.ch-item-col > .ch-item { max-width: none; }
+.ch-item-name { font-family: var(--serif); font-size: var(--fs-2xl); font-weight: 600; }
+.ch-name-input { min-width: 260px; }
+.ch-changes ul { margin: 4px 0; padding-left: 18px; }
+.ch-tree-checks { list-style: none; padding-left: 0 !important; }
+.ch-gem-advice { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); justify-items: start; }
+.ch-gem-advice h3 { margin: 0; font-size: var(--fs-lg); }
+.ch-gem-advice .up { color: var(--up); }
+.ch-gem-advice .badge { margin-right: var(--sp-2); }
+.ch-gem-worth { column-gap: var(--sp-4); }
+.ch-updated { gap: var(--sp-3); }
+.linkbtn.danger { color: var(--down); }
+.char-select { max-width: 100%; min-width: 0; }
+/* plans (Character tab) */
+.badge.plan { margin-left: 6px; color: var(--accent); border-color: var(--accent); font-weight: normal; }
+.ch-plan { display: grid; gap: 4px; }
+.ch-plan .num { width: 4em; }
+.ch-plan details ul { margin: 4px 0; padding-left: 18px; }
+.ch-new-seg { justify-self: start; }
+.linkbtn.strong { font-weight: 600; }
+.ch-template select { display: block; margin-top: 2px; }
+.ch-template .num { display: block; width: 4em; margin-top: 2px; }
+.ch-template .ch-actions { flex-wrap: wrap; align-items: flex-end; }
+.ch-slot-edit { display: grid; gap: 4px; margin-top: 8px; }
+.ch-slot-edit textarea { width: 100%; box-sizing: border-box; font: var(--fs-xs)/1.3 var(--mono); resize: vertical; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px; }
+.ch-slot.empty:not(:disabled) { cursor: pointer; }
+.put-plan { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ch-edit { display: grid; gap: 4px; }
+.ch-edit textarea { width: 100%; box-sizing: border-box; font: var(--fs-xs)/1.3 var(--mono); resize: vertical; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px; }
+.ch-item-card { max-width: none; }
+/* the right panel's tables fit its width: names wrap rather than push it sideways */
+.ch-side table { width: 100%; }
+.ch-side td:first-child { white-space: normal; overflow-wrap: anywhere; }

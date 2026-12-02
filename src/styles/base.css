@@ -1,0 +1,385 @@
+/* Shared: tokens, the app frame, controls, tables, notes, the folded help, the header tabs. */
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/400-italic.css";
+@import "@fontsource-variable/alegreya/wght.css";
+:root {
+  /* surfaces: page < panel < raised < raised-2 (lighter = closer); inset = input wells */
+  --bg: #0e1013;
+  --panel: #14171c;
+  --raised: #1a1e24;
+  --raised-2: #222730;
+  --inset: #0a0c0f;
+  --line: #262b33;
+  --line-strong: #5c6675;
+  --grid: #1b1f25;
+  --text: #dde1e7;
+  --muted: #929baa;
+  --accent: #d6a756;
+  --accent-soft: rgba(214, 167, 86, 0.14);
+  --band: rgba(214, 167, 86, 0.28);
+  --vol: rgba(110, 130, 160, 0.35);
+  --up: #5fbf7a;
+  --down: #e0675f;
+  --on-accent: #111;
+  --accent-hover: #f0c47a;
+  /* status, kept apart from the gold accent: warn = "check this", down / error-text = failed or refused */
+  --warn: #ff8c42;
+  --warn-soft: rgba(255, 140, 66, 0.14);
+  --error-text: #f3b3ad;
+  /* passive tree marks (CSS legend and the canvas) */
+  --mark-req: #5ec8e0;
+  --mark-avoid: #e05fb4;
+  --mark-found: #f0e070;
+  --error-bg: #3a1d1d;
+  --hover: #1a1e24;
+  --sel: #252016;
+  /* space and shape */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --control-h: 30px;
+  --r-sm: 4px;
+  --r-md: 8px;
+  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.55);
+  /* page-like views (Gold, Character): centred at this width on wide screens */
+  --page-max: 1440px;
+  --sans: "IBM Plex Sans", Inter, system-ui, sans-serif;
+  --serif: "Alegreya Variable", "Alegreya", Georgia, serif;
+  --overlay: rgba(21, 24, 29, 0.9);
+  /* item rarity and mod colours (Trade cards, Character slots, Craft) */
+  --r-normal: #d4d4d4;
+  --r-magic: #8f9bff;
+  --r-rare: #ece27a;
+  --r-unique: #d08a4c;
+  --r-gem: #4cbab2;
+  --r-currency: #c6b88e;
+  --mod: #9ea7ff;
+  --mod-enchant: #b8daf1;
+  --mod-fractured: #c3a96e;
+  --mod-desecrated: #c88ad6;
+  --mod-crafted: #c7b8ff;
+  --mod-mutated: #d066b0;
+  --mod-skill: #8fc9b9;
+  /* type scale */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 17px;
+  --fs-2xl: 20px;
+  --fs-hero: 34px;
+  /* raw item text and code only; numbers use the sans with tabular figures */
+  --mono: "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", ui-monospace, monospace;
+  color-scheme: dark;
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+
+header {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
+  /* The same height with or without the league picker (hidden on Character and Tree), so the tabs don't jump. */
+  min-height: 48px; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.brand { font-family: var(--serif); font-size: var(--fs-xl); color: var(--accent); font-weight: 600; margin-right: var(--sp-3); white-space: nowrap; }
+.spacer { flex: 1; }
+/* The Ko-fi link (App.tsx), left of the league picker: gold text and cup, no button chrome. */
+header button.kofi { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 0; background: none; color: var(--accent); font-weight: 600; white-space: nowrap; }
+header button.kofi:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-hover); }
+.kofi-icon { width: 16px; height: 16px; flex: none; }
+/* The league picker and its gear (LeagueRanges.tsx): history kept per league, a popover under the gear. */
+.league-pick { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.menu-pop.lr-pop { min-width: 420px; max-width: min(460px, calc(100vw - 32px)); padding: var(--sp-3); gap: var(--sp-2); }
+.lr-title { font-size: var(--fs-lg); font-weight: 600; }
+.lr-rows { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: center; max-height: 50vh; overflow-y: auto; }
+.lr-row { display: contents; }
+.lr-name { display: flex; flex-direction: column; min-width: 0; font-weight: 600; }
+.lr-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr-sub { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.lr-rows select { width: 180px; }
+.lr-warn { margin-left: var(--sp-2); white-space: nowrap; }
+.lr-note { font-size: var(--fs-xs); color: var(--muted); }
+.lr-note.lr-err { color: var(--error-text); }
+.progress { color: var(--muted); }
+.data-age { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.data-age.stale { color: var(--warn); }
+
+select, input, button, textarea {
+  font: inherit; color: var(--text); background: var(--inset);
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 5px 8px;
+}
+textarea { line-height: 1.35; }
+/* One control height (30 px), so a row of select / input / button lines up: selects and text inputs
+   are set to it, buttons reach it by their padding (5 + 18 line + 5 + borders). */
+select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) { height: var(--control-h); }
+/* Selects drawn by us, not the toolkit: WebKitGTK (the app) pads its native menulist so much that a
+   30 px select clips its text, while Chromium doesn't. Our own box and arrow render the same in both. */
+select {
+  appearance: none; -webkit-appearance: none; padding: 0 26px 0 8px; line-height: calc(var(--control-h) - 2px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23929baa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+select:disabled { opacity: 0.55; }
+/* number inputs: no spin arrows (WebKitGTK draws them inside the box, over a 2-digit value); arrow keys still step */
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+select option, select optgroup { background: var(--panel); color: var(--text); }
+input::placeholder, textarea::placeholder { color: #6f7886; }
+/* buttons are raised (not wells like inputs) */
+button { cursor: pointer; background: var(--raised); border-color: var(--line); }
+button:disabled { opacity: 0.45; cursor: default; }
+button:hover:not(:disabled) { background: var(--raised-2); border-color: var(--line-strong); }
+select:hover:not(:disabled), input:hover:not(:disabled) { border-color: var(--muted); }
+/* The one main action of a panel (Search, Solve, Optimise, Check price…). */
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; min-width: 120px; padding: 5px 16px; }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.danger { color: var(--down); border-color: var(--down); }
+/* ComboBox.tsx: a text box filtering a list under it */
+.combo { position: relative; display: inline-flex; min-width: 0; }
+.combo input { width: 100%; padding-right: 26px; }
+.combo-caret { position: absolute; right: 9px; top: 50%; margin-top: -3px; color: var(--muted); pointer-events: none; }
+.combo-pop { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 50; max-height: 320px; overflow-y: auto; margin: 0; padding: var(--sp-1); list-style: none; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-float); }
+.combo-pop li { display: flex; gap: var(--sp-2); padding: 5px var(--sp-2); border-radius: var(--r-sm); cursor: pointer; line-height: 1.35; }
+.combo-pop li.on { background: var(--raised-2); }
+.combo-pop li.combo-empty { cursor: default; }
+.combo-tag { flex: none; width: 1ch; color: var(--muted); }
+/* Menu.tsx: a "⋯" button and its list of actions */
+.menu { position: relative; display: inline-flex; }
+.menu-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); padding: 0; }
+.menu-btn svg { fill: currentColor; }
+.menu-btn[aria-expanded="true"] { background: var(--raised-2); border-color: var(--line-strong); }
+.menu-pop { position: absolute; top: calc(100% + 4px); right: 0; z-index: 50; display: flex; flex-direction: column; min-width: 200px; padding: var(--sp-1); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-float); }
+.menu-item { text-align: left; background: none; border-color: transparent; padding: 6px var(--sp-2); white-space: nowrap; }
+.menu-item:hover:not(:disabled) { background: var(--raised-2); border-color: transparent; }
+.menu-item.danger { color: var(--down); border-color: transparent; }
+.linkbtn.del { color: var(--muted); }
+.linkbtn.del:hover:not(:disabled) { color: var(--down); }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; color: var(--muted); }
+.seg button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); margin-left: 0; }
+.seg button:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+/* a segmented choice filling its row, equal widths (options that must not widen a column) */
+.seg.seg-fill { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+.seg.seg-fill button { padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg button.on, .seg button.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 500; }
+
+.error { background: var(--error-bg); color: var(--error-text); padding: var(--sp-2) var(--sp-4); cursor: pointer; border-left: 3px solid var(--down); }
+.warn-text { color: var(--warn); }
+
+main { flex: 1; min-height: 0; }
+/* Market: board left at its table's width, chart the rest (minmax(0, …): a drawn chart mustn't hold the track
+   open when the window narrows); below 1100 px the chart goes under the board. */
+main.split { display: grid; grid-template-columns: minmax(624px, 44%) minmax(0, 1fr); }
+main.split > * { min-width: 0; }
+@media (max-width: 1100px) {
+  main.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(220px, 46%); }
+  main.split > .board { border-right: none; border-bottom: 1px solid var(--line); }
+  main.split .chart { min-height: 120px; }
+}
+.numin { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); white-space: nowrap; }
+.numin input { width: 72px; text-align: right; }
+.numin input[type="checkbox"], .numin input[type="radio"] { width: auto; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+.board { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
+.board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.board-tools input:not([type]) { flex: 1 1 160px; min-width: 140px; }
+.board-tools label { display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
+.tablewrap { flex: 1; overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 10px; text-align: left; white-space: nowrap; }
+th {
+  position: sticky; top: 0; background: var(--bg); color: var(--muted); font-size: var(--fs-xs);
+  font-weight: 500; cursor: pointer; user-select: none; border-bottom: 1px solid var(--line);
+}
+th.sorted { color: var(--accent); }
+td:first-child { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* full-width tables (Market, Gold) start and end on the page's 16 px gutter, like the controls above them */
+.board .tablewrap > table :is(th, td):first-child { padding-left: var(--sp-4); }
+.board .tablewrap > table :is(th, td):last-child { padding-right: var(--sp-4); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr { cursor: pointer; border-bottom: 1px solid var(--grid); }
+tbody tr:hover { background: var(--hover); }
+tbody tr.sel { background: var(--sel); }
+tbody tr.empty-row { cursor: default; }
+tbody tr.empty-row:hover { background: none; }
+tbody tr.empty-row td { padding: var(--sp-5) var(--sp-2); text-align: center; color: var(--muted); max-width: none; white-space: normal; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+
+.detail { display: flex; flex-direction: column; padding: var(--sp-4) var(--sp-5); min-height: 0; background: var(--panel); }
+.detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.detail-head h2 { margin: 0; font-family: var(--serif); font-size: var(--fs-2xl); font-weight: 600; }
+.chart { flex: 1; min-height: 240px; margin-top: 10px; }
+.note { margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-left: 2px solid var(--line-strong); color: var(--muted); font-size: var(--fs-sm); }
+
+.muted { color: var(--muted); }
+.small { font-size: var(--fs-xs); margin: 8px 0 0; }
+.empty { color: var(--muted); padding: 24px; text-align: center; }
+
+footer { position: relative; padding: var(--sp-1) var(--sp-4); background: var(--panel); font-size: var(--fs-xs); color: var(--muted); border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
+/* The API meter (ApiMeter.tsx): a dot and one line, the panel on hover. */
+.apim { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: default; outline: none; min-width: 0; }
+/* narrow windows: the footer stays one line; the notice keeps its text, the meter's line is cut
+   (its hover panel has it all) */
+footer > * { white-space: nowrap; flex: none; }
+footer > .apim { flex: 0 1 auto; }
+.apim-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+footer .apim-panel { white-space: normal; }
+.apim-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); opacity: 0.7; }
+.apim-warn .apim-dot { background: var(--warn); opacity: 1; }
+.apim-bad .apim-dot { background: var(--down); opacity: 1; }
+.apim-bad { color: var(--error-text); }
+.apim-panel { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 50; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3); color: var(--text); width: max-content; max-width: min(760px, calc(100vw - 32px)); box-shadow: var(--shadow-float); }
+.apim-panel table { border-collapse: collapse; }
+.apim-panel th, .apim-panel td { padding: 2px 8px; text-align: left; vertical-align: top; }
+.apim-panel th { color: var(--muted); font-weight: normal; }
+.apim-panel .num { text-align: right; }
+.apim-pace { color: var(--muted); font-size: var(--fs-xs); width: 46ch; white-space: normal; overflow: visible; }
+.apim-panel td { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; }
+.apim-bar { display: inline-block; width: 40px; height: 5px; background: var(--grid); border-radius: 2px; overflow: hidden; }
+.apim-bar > span { display: block; height: 100%; background: var(--up); }
+.apim-bar > span.hot { background: var(--warn); }
+.apim-limits { margin-top: 8px; border-top: 1px solid var(--line); }
+.apim-limits tr.apim-first td { border-top: 1px solid var(--grid); }
+.apim-hot { color: var(--warn); }
+.apim-429 { margin-top: 6px; max-width: 70ch; font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.apim-429 .muted { color: var(--muted); }
+.apim-note { margin-top: 6px; font-size: var(--fs-xs); color: var(--muted); }
+/* The footer's data check (DataHealth.tsx): the API meter's line and panel, one row per source. */
+footer > .dh { flex: 0 1 auto; position: static; }
+/* hangs from the footer's right edge (the footer is its containing block), not from the line */
+.dh-panel { right: var(--sp-4); width: min(640px, calc(100vw - 32px)); }
+.dh-head { margin: 0 0 var(--sp-2); font-weight: 600; }
+.dh-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto auto 1fr; column-gap: var(--sp-2); row-gap: var(--sp-1); }
+.dh-list > li { display: contents; }
+.dh-mark { color: var(--up); text-align: center; }
+.dh-warn .dh-mark { color: var(--warn); }
+.dh-error .dh-mark, .dh-error .dh-summary { color: var(--error-text); }
+.dh-area { font-weight: 600; white-space: nowrap; }
+.dh-summary { color: var(--muted); }
+.dh-warn .dh-summary { color: var(--text); }
+.dh-detail { grid-column: 3; color: var(--muted); font-size: var(--fs-xs); margin-bottom: var(--sp-1); overflow-wrap: anywhere; }
+.dh-fix { color: var(--text); margin-top: 2px; }
+
+/* The footer's Updates line (Updater.tsx): the meter's dot + line; an update
+   shows as an accent link; the panel hangs from the line's left edge. */
+.apim-new .apim-dot { background: var(--accent); opacity: 1; }
+.upd-go { font-size: inherit; }
+.upd-panel { left: 0; right: auto; width: min(440px, calc(100vw - 32px)); }
+/* the gap between the line and the panel stays "inside", so the mouse can reach the buttons */
+.upd-panel::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
+.upd-panel p { margin: 0 0 var(--sp-2); }
+.upd-head { font-weight: 600; }
+.upd-notes { white-space: pre-wrap; max-height: 180px; overflow: auto; color: var(--muted); margin-bottom: var(--sp-2); }
+.upd-error { overflow-wrap: anywhere; }
+.upd-acts { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+
+/* Shared: a tab's folded explanation (Help.tsx) and a labelled checkbox. */
+.help { color: var(--muted); font-size: var(--fs-xs); max-width: 120ch; }
+.help > summary { cursor: pointer; width: fit-content; max-width: 100%; font-size: var(--fs-sm); padding: 2px 0; list-style: none; }
+.help > summary::-webkit-details-marker { display: none; }
+.help > summary::before { content: "?"; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-right: 6px; border: 1px solid var(--line); border-radius: 50%; font-size: 10px; font-weight: 600; }
+.help > summary:hover { color: var(--text); }
+.help[open] > summary { color: var(--text); }
+.help-body { padding: 4px 0 6px 20px; line-height: 1.45; }
+.help-body p, .help-body ul { margin: 4px 0; }
+/* Layout primitives:
+   - a control row: controls, labels and links side by side, centred on one line, wrapping. The tab
+     classes that are this (cr-row, tree-row, ch-actions, rc-start-row, tp-find-row) share the rule.
+   - a field: label | control | actions on a grid whose label column is the same width in every
+     field of a stack, so the controls line up; `.field-sub` is a second line under the control. */
+.row, .cr-row, .tree-row, .ch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.field { display: grid; grid-template-columns: var(--field-label, 64px) minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.field > * { min-width: 0; }
+.field > select, .field > .char-select, .field > input:not([type="checkbox"]) { width: 100%; }
+.field-label { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+/* a control row that starts with a field label: the label takes the stack's label width, so rows line up */
+.row > .field-label:first-child, .tree-row > .field-label:first-child, .cr-row > .field-label:first-child { flex: 0 0 var(--field-label, 64px); }
+.field-actions { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+.field-sub { grid-column: 2 / -1; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+/* a stack of fields sharing one grid (subgrid), so every control starts and ends at the same x;
+   `.field-group` = a wrapper element inside the stack (a component's own div) passing the grid on */
+.fields { display: grid; grid-template-columns: var(--field-label, 64px) minmax(0, 1fr) auto; gap: var(--sp-2); }
+.fields > * { grid-column: 1 / -1; min-width: 0; }
+.fields .field, .fields .field-group { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.field-group { display: grid; row-gap: var(--sp-2); }
+.field-group > :not(.field) { grid-column: 1 / -1; min-width: 0; }
+/* labels used app-wide */
+.small-label { font-size: var(--fs-xs); }
+.cr-label { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+/* A line of short facts ("fills ≤1h  hit 96% of hours  steps of 3:2"): spaced apart, not joined by " · ". */
+.facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-3); row-gap: 0; }
+.check { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.check input { margin: 0; }
+.check:has(input:checked) { color: var(--text); }
+/* Header: tabs in three groups (Economy / Research / Build: the group's name is its tooltip). Navigation
+   looks like navigation: text, the current tab on a raised pill in gold; filled segments are settings. */
+.tabs { display: flex; align-items: center; gap: var(--sp-3); }
+.tab-group { display: flex; align-items: center; gap: var(--sp-1); }
+.tab-group-label { display: none; }
+.tab-group + .tab-group { padding-left: var(--sp-3); border-left: 1px solid var(--line); }
+.tabs .seg { gap: 2px; }
+.tabs .seg button, .tabs .seg button:first-child, .tabs .seg button:last-child { margin: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); padding: 5px 10px; font-weight: 500; }
+.tabs .seg button:hover:not(:disabled) { background: var(--raised); color: var(--text); }
+.tabs .seg button.on, .tabs .seg button.on:hover:not(:disabled) { background: var(--raised-2); color: var(--accent); font-weight: 600; }
+/* Narrow windows: the group labels go first, so the header stays one row down to ~1000 px. */
+@media (max-width: 1240px) {
+  .tabs, header { gap: var(--sp-2); }
+  .tab-group + .tab-group { padding-left: var(--sp-2); }
+  /* the Ko-fi link keeps its cup (and its label for screen readers), so the header stays one row at 1024 */
+  .kofi-text { display: none; }
+}
+/* the cup's 32 px, found in the tabs' padding, so the header still fits one row down to ~1000 px */
+@media (max-width: 1100px) {
+  .tabs .seg button, .tabs .seg button:first-child, .tabs .seg button:last-child { padding: 5px 8px; }
+  header button.kofi { padding: 5px 4px; }
+}
+
+/* A tab's views (SubNav.tsx): a second header row, underlined like tabs, unlike the segmented settings. */
+.subnav { display: flex; align-items: stretch; gap: var(--sp-1); padding: 0 var(--sp-4); min-height: 38px; flex: 0 0 auto; border-bottom: 1px solid var(--line); background: var(--panel); }
+.subnav-item { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: 8px 12px 6px; white-space: nowrap; font-weight: 500; }
+.subnav-item:hover:not(:disabled) { background: none; }
+.subnav-item:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--line); }
+.subnav-item.on, .subnav-item.on:hover:not(:disabled) { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); background: none; }
+
+.subnav-extra { margin-left: auto; display: flex; align-items: center; gap: 10px; padding-left: 16px; color: var(--muted); font-size: var(--fs-xs); min-width: 0; }
+.subnav-extra button { font-size: var(--fs-xs); padding: 2px 8px; }
+
+/* The app's tooltips (src/Tooltip.tsx): every `title`, drawn on the raised surface. A blank line in the text
+   starts the muted detail under a faint rule; other line breaks are rows. */
+.tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 340px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--raised-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font: 400 var(--fs-sm) / 1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.tip p { margin: 0; }
+.tip-rows > div { white-space: pre-wrap; }
+.tip-rows > div + div { margin-top: 2px; }
+.tip-detail { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
+.tip-detail > * + * { margin-top: var(--sp-1); }

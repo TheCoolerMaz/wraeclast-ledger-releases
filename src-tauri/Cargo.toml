@@ -1,0 +1,65 @@
+[package]
+name = "wraeclast-ledger"
+version = "0.1.1"
+description = "PoE2 currency advisor: market, spreads, trade, crafting and builds"
+authors = ["you"]
+edition = "2024"
+default-run = "wraeclast-ledger"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "wraeclast_ledger_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# `updater`: in-app updates from the releases repo (updates.rs, the footer's Updates line). `scripts/build-dist.sh`
+# turns it on, with tauri.dist.conf.json for the endpoint and public key.
+updater = ["dep:tauri-plugin-updater"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-updater = { version = "2", optional = true }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+rusqlite = { version = "0.42.0", features = ["bundled"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "gzip", "http2", "system-proxy"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
+anyhow = "1.0.104"
+dirs = "7.0.0"
+csv = "1.4.0"
+base64 = "0.23"
+url = "2"
+flate2 = "1"
+
+# setrlimit for the PoB sidecar (pob.rs: a memory ceiling)
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# the same memory ceiling on Windows: a job object (pob.rs)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# Dependencies (serde_json, SQLite, reqwest) are optimised even in dev builds: unoptimised
+# they made the backfill CPU-bound at ~2 s/hour.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
