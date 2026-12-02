@@ -21,7 +21,7 @@
 //! Same care as Craft of Exile's file: pages fetched only on a click, at most weekly each,
 //! 5 s apart, identifiable User-Agent, no retries, stop on the first error; cached in
 //! `<data dir>/craft/poe2db/<Page>.html` (mtime = fetch time) and `<data dir>/craft/base_items.json`.
-use super::{Base, BaseGroup, BaseItem, Anoint, EssenceMod, Ids, Parsed, Pool, PoolMod};
+use super::{Anoint, Base, BaseGroup, BaseItem, EssenceMod, Ids, Parsed, Pool, PoolMod};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
@@ -56,11 +56,40 @@ pub struct Page {
     pub max_affix: u32,
 }
 
-const fn p(page: &'static str, class: &'static str, pool: &'static str, item_class: &'static str, group: &'static str) -> Page {
-    Page { page, class, tag: None, pool, item_class, group, max_affix: 6 }
+const fn p(
+    page: &'static str,
+    class: &'static str,
+    pool: &'static str,
+    item_class: &'static str,
+    group: &'static str,
+) -> Page {
+    Page {
+        page,
+        class,
+        tag: None,
+        pool,
+        item_class,
+        group,
+        max_affix: 6,
+    }
 }
-const fn a(page: &'static str, class: &'static str, tag: &'static str, pool: &'static str, item_class: &'static str, group: &'static str) -> Page {
-    Page { page, class, tag: Some(tag), pool, item_class, group, max_affix: 6 }
+const fn a(
+    page: &'static str,
+    class: &'static str,
+    tag: &'static str,
+    pool: &'static str,
+    item_class: &'static str,
+    group: &'static str,
+) -> Page {
+    Page {
+        page,
+        class,
+        tag: Some(tag),
+        pool,
+        item_class,
+        group,
+        max_affix: 6,
+    }
 }
 
 /// Every page read. Flasks and charms are left out: poe2db gives all their mods weight 0.
@@ -70,46 +99,235 @@ pub const PAGES: &[Page] = &[
     p("Belts", "Belt", "Belt", "Belts", "Jewellery"),
     p("Wands", "Wand", "Wand", "Wands", "One-Handed Weapons"),
     p("Sceptres", "Sceptre", "Sceptre", "Sceptres", "One-Handed Weapons"),
-    p("One_Hand_Maces", "One Hand Mace", "One Hand Mace", "One Hand Maces", "One-Handed Weapons"),
+    p(
+        "One_Hand_Maces",
+        "One Hand Mace",
+        "One Hand Mace",
+        "One Hand Maces",
+        "One-Handed Weapons",
+    ),
     p("Spears", "Spear", "Spear", "Spears", "One-Handed Weapons"),
     p("Bows", "Bow", "Bow", "Bows", "Two-Handed Weapons"),
     p("Crossbows", "Crossbow", "Crossbow", "Crossbows", "Two-Handed Weapons"),
-    p("Quarterstaves", "Warstaff", "Warstaff", "Quarterstaves", "Two-Handed Weapons"),
+    p(
+        "Quarterstaves",
+        "Warstaff",
+        "Warstaff",
+        "Quarterstaves",
+        "Two-Handed Weapons",
+    ),
     p("Staves", "Staff", "Staff", "Staves", "Two-Handed Weapons"),
-    p("Two_Hand_Maces", "Two Hand Mace", "Two Hand Mace", "Two Hand Maces", "Two-Handed Weapons"),
+    p(
+        "Two_Hand_Maces",
+        "Two Hand Mace",
+        "Two Hand Mace",
+        "Two Hand Maces",
+        "Two-Handed Weapons",
+    ),
     p("Foci", "Focus", "Focus", "Foci", "Off-hands"),
     p("Quivers", "Quiver", "Quiver", "Quivers", "Off-hands"),
     p("Bucklers", "Buckler", "Buckler", "Bucklers", "Off-hands"),
-    a("Shields_str", "Shield", "str_armour", "Shield (STR)", "Shields", "Off-hands"),
-    a("Shields_str_dex", "Shield", "str_dex_armour", "Shield (STR/DEX)", "Shields", "Off-hands"),
-    a("Shields_str_int", "Shield", "str_int_armour", "Shield (STR/INT)", "Shields", "Off-hands"),
-    a("Body_Armours_str", "Body Armour", "str_armour", "Body Armour (STR)", "Body Armours", "Body Armours"),
-    a("Body_Armours_dex", "Body Armour", "dex_armour", "Body Armour (DEX)", "Body Armours", "Body Armours"),
-    a("Body_Armours_int", "Body Armour", "int_armour", "Body Armour (INT)", "Body Armours", "Body Armours"),
-    a("Body_Armours_str_dex", "Body Armour", "str_dex_armour", "Body Armour (STR/DEX)", "Body Armours", "Body Armours"),
-    a("Body_Armours_str_int", "Body Armour", "str_int_armour", "Body Armour (STR/INT)", "Body Armours", "Body Armours"),
-    a("Body_Armours_dex_int", "Body Armour", "dex_int_armour", "Body Armour (DEX/INT)", "Body Armours", "Body Armours"),
+    a(
+        "Shields_str",
+        "Shield",
+        "str_armour",
+        "Shield (STR)",
+        "Shields",
+        "Off-hands",
+    ),
+    a(
+        "Shields_str_dex",
+        "Shield",
+        "str_dex_armour",
+        "Shield (STR/DEX)",
+        "Shields",
+        "Off-hands",
+    ),
+    a(
+        "Shields_str_int",
+        "Shield",
+        "str_int_armour",
+        "Shield (STR/INT)",
+        "Shields",
+        "Off-hands",
+    ),
+    a(
+        "Body_Armours_str",
+        "Body Armour",
+        "str_armour",
+        "Body Armour (STR)",
+        "Body Armours",
+        "Body Armours",
+    ),
+    a(
+        "Body_Armours_dex",
+        "Body Armour",
+        "dex_armour",
+        "Body Armour (DEX)",
+        "Body Armours",
+        "Body Armours",
+    ),
+    a(
+        "Body_Armours_int",
+        "Body Armour",
+        "int_armour",
+        "Body Armour (INT)",
+        "Body Armours",
+        "Body Armours",
+    ),
+    a(
+        "Body_Armours_str_dex",
+        "Body Armour",
+        "str_dex_armour",
+        "Body Armour (STR/DEX)",
+        "Body Armours",
+        "Body Armours",
+    ),
+    a(
+        "Body_Armours_str_int",
+        "Body Armour",
+        "str_int_armour",
+        "Body Armour (STR/INT)",
+        "Body Armours",
+        "Body Armours",
+    ),
+    a(
+        "Body_Armours_dex_int",
+        "Body Armour",
+        "dex_int_armour",
+        "Body Armour (DEX/INT)",
+        "Body Armours",
+        "Body Armours",
+    ),
     a("Boots_str", "Boots", "str_armour", "Boots (STR)", "Boots", "Boots"),
     a("Boots_dex", "Boots", "dex_armour", "Boots (DEX)", "Boots", "Boots"),
     a("Boots_int", "Boots", "int_armour", "Boots (INT)", "Boots", "Boots"),
-    a("Boots_str_dex", "Boots", "str_dex_armour", "Boots (STR/DEX)", "Boots", "Boots"),
-    a("Boots_str_int", "Boots", "str_int_armour", "Boots (STR/INT)", "Boots", "Boots"),
-    a("Boots_dex_int", "Boots", "dex_int_armour", "Boots (DEX/INT)", "Boots", "Boots"),
+    a(
+        "Boots_str_dex",
+        "Boots",
+        "str_dex_armour",
+        "Boots (STR/DEX)",
+        "Boots",
+        "Boots",
+    ),
+    a(
+        "Boots_str_int",
+        "Boots",
+        "str_int_armour",
+        "Boots (STR/INT)",
+        "Boots",
+        "Boots",
+    ),
+    a(
+        "Boots_dex_int",
+        "Boots",
+        "dex_int_armour",
+        "Boots (DEX/INT)",
+        "Boots",
+        "Boots",
+    ),
     a("Gloves_str", "Gloves", "str_armour", "Gloves (STR)", "Gloves", "Gloves"),
     a("Gloves_dex", "Gloves", "dex_armour", "Gloves (DEX)", "Gloves", "Gloves"),
     a("Gloves_int", "Gloves", "int_armour", "Gloves (INT)", "Gloves", "Gloves"),
-    a("Gloves_str_dex", "Gloves", "str_dex_armour", "Gloves (STR/DEX)", "Gloves", "Gloves"),
-    a("Gloves_str_int", "Gloves", "str_int_armour", "Gloves (STR/INT)", "Gloves", "Gloves"),
-    a("Gloves_dex_int", "Gloves", "dex_int_armour", "Gloves (DEX/INT)", "Gloves", "Gloves"),
-    a("Helmets_str", "Helmet", "str_armour", "Helmet (STR)", "Helmets", "Helmets"),
-    a("Helmets_dex", "Helmet", "dex_armour", "Helmet (DEX)", "Helmets", "Helmets"),
-    a("Helmets_int", "Helmet", "int_armour", "Helmet (INT)", "Helmets", "Helmets"),
-    a("Helmets_str_dex", "Helmet", "str_dex_armour", "Helmet (STR/DEX)", "Helmets", "Helmets"),
-    a("Helmets_str_int", "Helmet", "str_int_armour", "Helmet (STR/INT)", "Helmets", "Helmets"),
-    a("Helmets_dex_int", "Helmet", "dex_int_armour", "Helmet (DEX/INT)", "Helmets", "Helmets"),
-    Page { page: "Ruby", class: "Jewel", tag: Some("strjewel"), pool: "Ruby", item_class: "Jewels", group: "Jewels", max_affix: 4 },
-    Page { page: "Emerald", class: "Jewel", tag: Some("dexjewel"), pool: "Emerald", item_class: "Jewels", group: "Jewels", max_affix: 4 },
-    Page { page: "Sapphire", class: "Jewel", tag: Some("intjewel"), pool: "Sapphire", item_class: "Jewels", group: "Jewels", max_affix: 4 },
+    a(
+        "Gloves_str_dex",
+        "Gloves",
+        "str_dex_armour",
+        "Gloves (STR/DEX)",
+        "Gloves",
+        "Gloves",
+    ),
+    a(
+        "Gloves_str_int",
+        "Gloves",
+        "str_int_armour",
+        "Gloves (STR/INT)",
+        "Gloves",
+        "Gloves",
+    ),
+    a(
+        "Gloves_dex_int",
+        "Gloves",
+        "dex_int_armour",
+        "Gloves (DEX/INT)",
+        "Gloves",
+        "Gloves",
+    ),
+    a(
+        "Helmets_str",
+        "Helmet",
+        "str_armour",
+        "Helmet (STR)",
+        "Helmets",
+        "Helmets",
+    ),
+    a(
+        "Helmets_dex",
+        "Helmet",
+        "dex_armour",
+        "Helmet (DEX)",
+        "Helmets",
+        "Helmets",
+    ),
+    a(
+        "Helmets_int",
+        "Helmet",
+        "int_armour",
+        "Helmet (INT)",
+        "Helmets",
+        "Helmets",
+    ),
+    a(
+        "Helmets_str_dex",
+        "Helmet",
+        "str_dex_armour",
+        "Helmet (STR/DEX)",
+        "Helmets",
+        "Helmets",
+    ),
+    a(
+        "Helmets_str_int",
+        "Helmet",
+        "str_int_armour",
+        "Helmet (STR/INT)",
+        "Helmets",
+        "Helmets",
+    ),
+    a(
+        "Helmets_dex_int",
+        "Helmet",
+        "dex_int_armour",
+        "Helmet (DEX/INT)",
+        "Helmets",
+        "Helmets",
+    ),
+    Page {
+        page: "Ruby",
+        class: "Jewel",
+        tag: Some("strjewel"),
+        pool: "Ruby",
+        item_class: "Jewels",
+        group: "Jewels",
+        max_affix: 4,
+    },
+    Page {
+        page: "Emerald",
+        class: "Jewel",
+        tag: Some("dexjewel"),
+        pool: "Emerald",
+        item_class: "Jewels",
+        group: "Jewels",
+        max_affix: 4,
+    },
+    Page {
+        page: "Sapphire",
+        class: "Jewel",
+        tag: Some("intjewel"),
+        pool: "Sapphire",
+        item_class: "Jewels",
+        group: "Jewels",
+        max_affix: 4,
+    },
 ];
 
 /// Pages read only by the search-string generator (`search.rs`): plain HTML modifier tables, no
@@ -140,7 +358,9 @@ pub fn check_base_items(body: &str) -> Result<()> {
 /// downloading the same file again). A day, not `REFRESH`: item names must
 /// follow a patch within the sync's own weekly refresh.
 pub fn fresh_base_items() -> Option<String> {
-    (age(&base_items_path())? < Duration::from_secs(86_400)).then(|| std::fs::read_to_string(base_items_path()).ok()).flatten()
+    (age(&base_items_path())? < Duration::from_secs(86_400))
+        .then(|| std::fs::read_to_string(base_items_path()).ok())
+        .flatten()
 }
 
 /// Caches a base list the sync downloaded (when it passes `check_base_items`), so the Craft data's
@@ -200,14 +420,25 @@ pub async fn refresh(mut progress: impl FnMut(usize, usize, &str)) -> Result<()>
     if todo.is_empty() {
         return Ok(());
     }
-    let http = reqwest::Client::builder().user_agent(crate::cx::user_agent()).timeout(Duration::from_secs(90)).build()?;
+    let http = reqwest::Client::builder()
+        .user_agent(crate::cx::user_agent())
+        .timeout(Duration::from_secs(90))
+        .build()?;
     std::fs::create_dir_all(dir())?;
     for (i, name) in todo.iter().enumerate() {
         if i > 0 {
             tokio::time::sleep(GAP).await;
         }
-        let (url, path) = if name == "base_items" { (BASE_ITEMS_URL.to_string(), base_items_path()) } else { (format!("{SITE}{name}"), page_path(name)) };
-        let resp = http.get(&url).send().await.with_context(|| format!("{url}: request failed"))?;
+        let (url, path) = if name == "base_items" {
+            (BASE_ITEMS_URL.to_string(), base_items_path())
+        } else {
+            (format!("{SITE}{name}"), page_path(name))
+        };
+        let resp = http
+            .get(&url)
+            .send()
+            .await
+            .with_context(|| format!("{url}: request failed"))?;
         let code = resp.status();
         anyhow::ensure!(code.is_success(), "{url} answered HTTP {code}");
         let body = resp.text().await?;
@@ -215,7 +446,10 @@ pub async fn refresh(mut progress: impl FnMut(usize, usize, &str)) -> Result<()>
         if name == "base_items" {
             check_base_items(&body).with_context(|| format!("{url}: not cached"))?;
         } else if let Some((_, section)) = MAP_PAGES.iter().find(|(p, _)| p == name) {
-            anyhow::ensure!(body.contains(&format!("id=\"{section}\"")), "{url}: no modifier table in the page");
+            anyhow::ensure!(
+                body.contains(&format!("id=\"{section}\"")),
+                "{url}: no modifier table in the page"
+            );
         } else {
             check_page(name, &body).with_context(|| format!("{url}: not cached"))?;
         }
@@ -229,8 +463,13 @@ pub async fn refresh(mut progress: impl FnMut(usize, usize, &str)) -> Result<()>
 
 /// A class page's shape: a normal modifier table with at least `MIN_NORMAL_ROWS` rows.
 pub fn check_page(name: &str, html: &str) -> Result<()> {
-    let n = json_array(html, "normal").context("no modifier table in the page")?.len();
-    anyhow::ensure!(n >= MIN_NORMAL_ROWS, "{name}: only {n} modifier rows (expected {MIN_NORMAL_ROWS}+)");
+    let n = json_array(html, "normal")
+        .context("no modifier table in the page")?
+        .len();
+    anyhow::ensure!(
+        n >= MIN_NORMAL_ROWS,
+        "{name}: only {n} modifier rows (expected {MIN_NORMAL_ROWS}+)"
+    );
     Ok(())
 }
 
@@ -240,17 +479,48 @@ pub fn check_page(name: &str, html: &str) -> Result<()> {
 /// charms: poe2db gives all their mods weight 0). Any other class with no page in `PAGES` is
 /// reported by `coverage` (a class a patch added, or one GGG hadn't released when this was written).
 pub const NOT_CRAFTED: &[&str] = &[
-    "AtlasUpgradeItem", "Charm", "ExpeditionLogbook", "FishingRod", "HeistBlueprint", "HeistContract",
-    "HeistEquipmentReward", "HeistEquipmentTool", "HeistEquipmentUtility", "HeistEquipmentWeapon", "HiddenItem",
-    "IncursionArm", "IncursionLeg", "LifeFlask", "ManaFlask", "Map", "MapFragment", "MemoryLine", "MiscMapItem",
-    "Relic", "SanctumSpecialRelic", "SentinelDrone", "TowerAugmentation", "UltimatumKey", "UniqueFragment",
-    "UtilityFlask", "VaultKey",
+    "AtlasUpgradeItem",
+    "Charm",
+    "ExpeditionLogbook",
+    "FishingRod",
+    "HeistBlueprint",
+    "HeistContract",
+    "HeistEquipmentReward",
+    "HeistEquipmentTool",
+    "HeistEquipmentUtility",
+    "HeistEquipmentWeapon",
+    "HiddenItem",
+    "IncursionArm",
+    "IncursionLeg",
+    "LifeFlask",
+    "ManaFlask",
+    "Map",
+    "MapFragment",
+    "MemoryLine",
+    "MiscMapItem",
+    "Relic",
+    "SanctumSpecialRelic",
+    "SentinelDrone",
+    "TowerAugmentation",
+    "UltimatumKey",
+    "UniqueFragment",
+    "UtilityFlask",
+    "VaultKey",
 ];
 
 /// Gear classes the 0.5 base list already had that no page here reads: listed apart so the report
 /// flags only classes added after it. After a patch, check poe2db for a page.
-pub const KNOWN_UNREAD: &[&str] =
-    &["Claw", "Dagger", "Flail", "One Hand Axe", "One Hand Sword", "Talisman", "TrapTool", "Two Hand Axe", "Two Hand Sword"];
+pub const KNOWN_UNREAD: &[&str] = &[
+    "Claw",
+    "Dagger",
+    "Flail",
+    "One Hand Axe",
+    "One Hand Sword",
+    "Talisman",
+    "TrapTool",
+    "Two Hand Axe",
+    "Two Hand Sword",
+];
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Coverage {
@@ -272,12 +542,27 @@ pub fn coverage(base_items_json: &str) -> Result<Coverage> {
     }
     let read: BTreeSet<&str> = PAGES.iter().map(|p| p.class).collect();
     let (mut unread, mut known_unread) = (vec![], vec![]);
-    for (c, n) in per.iter().filter(|(c, _)| !read.contains(*c) && !NOT_CRAFTED.contains(*c)) {
-        let to = if KNOWN_UNREAD.contains(c) { &mut known_unread } else { &mut unread };
+    for (c, n) in per
+        .iter()
+        .filter(|(c, _)| !read.contains(*c) && !NOT_CRAFTED.contains(*c))
+    {
+        let to = if KNOWN_UNREAD.contains(c) {
+            &mut known_unread
+        } else {
+            &mut unread
+        };
         to.push((c.to_string(), *n));
     }
-    let empty = PAGES.iter().filter(|p| !per.contains_key(p.class)).map(|p| p.page.to_string()).collect();
-    Ok(Coverage { unread, known_unread, empty })
+    let empty = PAGES
+        .iter()
+        .filter(|p| !per.contains_key(p.class))
+        .map(|p| p.page.to_string())
+        .collect();
+    Ok(Coverage {
+        unread,
+        known_unread,
+        empty,
+    })
 }
 
 /// `coverage` of the cached base list, None when it isn't cached. Kept while the file's mtime is
@@ -335,7 +620,13 @@ pub fn json_array(html: &str, key: &str) -> Option<Vec<Value>> {
 }
 
 fn decode_entities(s: &str) -> String {
-    s.replace("&#39;", "'").replace("&#039;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&amp;", "&")
+    s.replace("&#39;", "'")
+        .replace("&#039;", "'")
+        .replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
 }
 
 /// Text with every tag removed (`<br>` → `\n`), entities decoded, spaces collapsed.
@@ -356,7 +647,11 @@ pub fn strip_tags(s: &str) -> String {
     }
     out.push_str(rest);
     let t = decode_entities(&out);
-    t.split('\n').map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+    t.split('\n')
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A value inside a mod-value span: "+(20—30)", "(3.1—6)", "5", "+1", "-(10—5)".
@@ -451,7 +746,11 @@ fn implicit_line(html: &str) -> String {
     out
 }
 fn fmt_num(x: f64) -> String {
-    if x.fract() == 0.0 { format!("{}", x as i64) } else { format!("{x}") }
+    if x.fract() == 0.0 {
+        format!("{}", x as i64)
+    } else {
+        format!("{x}")
+    }
 }
 
 /// Base names and implicit lines from the page's item tab (`id="<Class>Item"`).
@@ -459,12 +758,18 @@ pub fn page_bases(html: &str) -> Vec<(String, Vec<String>)> {
     let mut out = vec![];
     let mut from = 0;
     while let Some(i) = html[from..].find("Item\" class=\"tab-pane").map(|i| i + from) {
-        let end = html[i + 10..].find("class=\"tab-pane").map_or(html.len(), |e| e + i + 10);
+        let end = html[i + 10..]
+            .find("class=\"tab-pane")
+            .map_or(html.len(), |e| e + i + 10);
         let seg = &html[i..end];
         for piece in seg.split("<div class=\"flex-grow-1 ms-2\">").skip(1) {
             let Some(a0) = piece.find("<a ") else { continue };
-            let Some(gt) = piece[a0..].find('>').map(|g| g + a0 + 1) else { continue };
-            let Some(close) = piece[gt..].find("</a>").map(|c| c + gt) else { continue };
+            let Some(gt) = piece[a0..].find('>').map(|g| g + a0 + 1) else {
+                continue;
+            };
+            let Some(close) = piece[gt..].find("</a>").map(|c| c + gt) else {
+                continue;
+            };
             let name = strip_tags(&piece[gt..close]);
             if name.is_empty() {
                 continue;
@@ -487,7 +792,9 @@ pub fn page_bases(html: &str) -> Vec<(String, Vec<String>)> {
 
 /// A tab's markup by its id (`id="X"` up to the next tab), or "".
 fn tab<'a>(html: &'a str, id: &str) -> &'a str {
-    let Some(i) = html.find(&format!("id=\"{id}\"")) else { return "" };
+    let Some(i) = html.find(&format!("id=\"{id}\"")) else {
+        return "";
+    };
     // The tab's own tag carries class="tab-pane": look past it.
     let from = (i + id.len() + 25).min(html.len());
     let end = html[from..].find("class=\"tab-pane").map_or(html.len(), |e| e + from);
@@ -511,7 +818,10 @@ pub fn page_anoints(html: &str) -> Vec<Anoint> {
             })
             .collect()
     }
-    let only: BTreeSet<String> = names(tab(html, "LiquidEmotionsOnlyPassives")).into_iter().map(|(n, _)| n).collect();
+    let only: BTreeSet<String> = names(tab(html, "LiquidEmotionsOnlyPassives"))
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
     let mut seen = BTreeSet::new();
     let mut out = vec![];
     for (name, rest) in names(tab(html, "LiquidEmotionsPassives")) {
@@ -539,7 +849,12 @@ pub fn page_anoints(html: &str) -> Vec<Anoint> {
             r = &r[e..];
         }
         if emotions.len() == 3 {
-            out.push(Anoint { only: only.contains(&name), name, emotions, lines });
+            out.push(Anoint {
+                only: only.contains(&name),
+                name,
+                emotions,
+                lines,
+            });
         }
     }
     out
@@ -565,10 +880,16 @@ fn truthy(v: &Value) -> bool {
     }
 }
 fn strs(v: &Value) -> Vec<String> {
-    v.as_array().map(|a| a.iter().map(s).filter(|x| !x.is_empty()).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| a.iter().map(s).filter(|x| !x.is_empty()).collect())
+        .unwrap_or_default()
 }
 
-const LORDS: &[(&str, &str)] = &[("amanamu_mod", "Amanamu"), ("kurgal_mod", "Kurgal"), ("ulaman_mod", "Ulaman")];
+const LORDS: &[(&str, &str)] = &[
+    ("amanamu_mod", "Amanamu"),
+    ("kurgal_mod", "Kurgal"),
+    ("ulaman_mod", "Ulaman"),
+];
 
 /// One table row read.
 #[derive(Clone, Debug)]
@@ -598,7 +919,10 @@ pub fn rows(html: &str, key: &str) -> Vec<Row> {
             // of effect +% [3,6]"). Map mods keep theirs: they name a tablet's mechanic.
             let (text, ranges) = mod_text(&strip_secondary(&s(&r["str"])));
             let fossil = strs(&r["fossil_no"]);
-            let lord = LORDS.iter().find(|(t, _)| fossil.iter().any(|f| f == t)).map(|(_, l)| l.to_string());
+            let lord = LORDS
+                .iter()
+                .find(|(t, _)| fossil.iter().any(|f| f == t))
+                .map(|(_, l)| l.to_string());
             Row {
                 name: strip_tags(&s(&r["Name"])),
                 level: num(&r["Level"]) as u32,
@@ -614,7 +938,10 @@ pub fn rows(html: &str, key: &str) -> Vec<Row> {
                 ranges,
                 spawn: strs(&r["spawn_no"]),
                 adds: strs(&r["adds_no"]),
-                tags: fossil.into_iter().filter(|t| !LORDS.iter().any(|(l, _)| l == t) && t != "unveiled_mod").collect(),
+                tags: fossil
+                    .into_iter()
+                    .filter(|t| !LORDS.iter().any(|(l, _)| l == t) && t != "unveiled_mod")
+                    .collect(),
                 lord,
                 is_alloy: truthy(&r["IsAlloy"]),
                 removes: truthy(&r["Removes"]),
@@ -630,7 +957,11 @@ pub fn spawn_rule(row: &Row, base_tags: &BTreeSet<String>) -> Option<Vec<String>
     let mut blocks = vec![];
     for t in &row.spawn {
         if base_tags.contains(t) {
-            return if t.starts_with("no_") || t == "default" { None } else { Some(blocks) };
+            return if t.starts_with("no_") || t == "default" {
+                None
+            } else {
+                Some(blocks)
+            };
         }
         if t.starts_with("no_") {
             blocks.push(t.clone());
@@ -707,7 +1038,11 @@ pub fn repoe_bases(json: &str) -> Result<HashMap<String, (String, RepoeBase)>> {
         let name = s(&b["name"]);
         out.entry(name).or_insert((
             s(&b["item_class"]),
-            RepoeBase { tags: strs(&b["tags"]).into_iter().collect(), drop_level: num(&b["drop_level"]) as u32, properties: props },
+            RepoeBase {
+                tags: strs(&b["tags"]).into_iter().collect(),
+                drop_level: num(&b["drop_level"]) as u32,
+                properties: props,
+            },
         ));
     }
     Ok(out)
@@ -717,8 +1052,18 @@ pub fn repoe_bases(json: &str) -> Result<HashMap<String, (String, RepoeBase)>> {
 
 /// The wand / staff element a base is locked to: the one spell element it has no `no_*` tag for.
 fn element_of(tags: &BTreeSet<String>) -> Option<&'static str> {
-    const E: &[(&str, &str)] = &[("fire", "Fire"), ("cold", "Ice"), ("lightning", "Lightning"), ("chaos", "Chaos"), ("physical", "Physical")];
-    let free: Vec<&str> = E.iter().filter(|(e, _)| !tags.contains(&format!("no_{e}_spell_mods"))).map(|(_, n)| *n).collect();
+    const E: &[(&str, &str)] = &[
+        ("fire", "Fire"),
+        ("cold", "Ice"),
+        ("lightning", "Lightning"),
+        ("chaos", "Chaos"),
+        ("physical", "Physical"),
+    ];
+    let free: Vec<&str> = E
+        .iter()
+        .filter(|(e, _)| !tags.contains(&format!("no_{e}_spell_mods")))
+        .map(|(_, n)| *n)
+        .collect();
     if free.len() == 1 { Some(free[0]) } else { None }
 }
 
@@ -764,7 +1109,12 @@ pub fn page_pools(pg: &Page, html: &str, repoe: &HashMap<String, (String, RepoeB
         if class != pg.class || pg.tag.is_some_and(|t| !rb.tags.contains(t)) {
             continue;
         }
-        let key: Key = normal.iter().enumerate().filter(|(_, r)| r.weight > 0.0).filter_map(|(i, r)| spawn_rule(r, &rb.tags).map(|b| (i, b))).collect();
+        let key: Key = normal
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.weight > 0.0)
+            .filter_map(|(i, r)| spawn_rule(r, &rb.tags).map(|b| (i, b)))
+            .collect();
         if key.is_empty() {
             continue;
         }
@@ -802,32 +1152,79 @@ pub fn page_pools(pg: &Page, html: &str, repoe: &HashMap<String, (String, RepoeB
         }
         // Rows tagged only `default` (jewel corruptions) belong to the whole page.
         let fits = |r: &Row| spawn_rule(r, tags).is_some() || r.spawn.iter().all(|t| t == "default");
-        let mut des: Vec<PoolMod> = desecrated.iter().filter(|r| fits(r)).map(|r| pool_mod(r, &prefix)).collect();
+        let mut des: Vec<PoolMod> = desecrated
+            .iter()
+            .filter(|r| fits(r))
+            .map(|r| pool_mod(r, &prefix))
+            .collect();
         number_tiers(&mut des);
-        let mut cor: Vec<PoolMod> = corrupted.iter().filter(|r| fits(r)).map(|r| pool_mod(r, &prefix)).collect();
+        let mut cor: Vec<PoolMod> = corrupted
+            .iter()
+            .filter(|r| fits(r))
+            .map(|r| pool_mod(r, &prefix))
+            .collect();
         number_tiers(&mut cor);
-        let mut upg: Vec<PoolMod> = upgrades.iter().filter(|r| fits(r)).map(|r| pool_mod(r, &prefix)).collect();
+        let mut upg: Vec<PoolMod> = upgrades
+            .iter()
+            .filter(|r| fits(r))
+            .map(|r| pool_mod(r, &prefix))
+            .collect();
         number_tiers(&mut upg);
         let mut breach_tags = tags.clone();
         breach_tags.insert("breach_desecration".to_string());
-        let mut other: Vec<PoolMod> = otherworldly.iter().filter(|r| spawn_rule(r, &breach_tags).is_some()).map(|r| pool_mod(r, &prefix)).collect();
+        let mut other: Vec<PoolMod> = otherworldly
+            .iter()
+            .filter(|r| spawn_rule(r, &breach_tags).is_some())
+            .map(|r| pool_mod(r, &prefix))
+            .collect();
         number_tiers(&mut other);
         // Essences: the tier is the rolled tier with the same text and ranges, if any.
         let essence = |r: &Row, perfect: bool| {
             let mut m = pool_mod(r, &prefix);
-            m.tier = mods.iter().find(|x| x.affix == m.affix && x.text == m.text && x.ranges == m.ranges).map_or(1, |x| x.tier);
-            EssenceMod { essence: r.name.clone(), removes: perfect && (r.removes || !r.is_alloy), alloy: r.is_alloy, m }
+            m.tier = mods
+                .iter()
+                .find(|x| x.affix == m.affix && x.text == m.text && x.ranges == m.ranges)
+                .map_or(1, |x| x.tier);
+            EssenceMod {
+                essence: r.name.clone(),
+                removes: perfect && (r.removes || !r.is_alloy),
+                alloy: r.is_alloy,
+                m,
+            }
         };
         let mut essences: Vec<EssenceMod> = ess.iter().map(|r| essence(r, false)).collect();
         essences.extend(perfect.iter().map(|r| essence(r, true)));
         let liq: Vec<EssenceMod> = liquids.iter().map(|r| essence(r, false)).collect();
         let mut items: Vec<BaseItem> = bases
             .iter()
-            .map(|(n, imps, rb)| BaseItem { name: n.clone(), drop_level: rb.drop_level, properties: rb.properties.clone(), implicits: imps.clone(), legacy: false })
+            .map(|(n, imps, rb)| BaseItem {
+                name: n.clone(),
+                drop_level: rb.drop_level,
+                properties: rb.properties.clone(),
+                implicits: imps.clone(),
+                legacy: false,
+            })
             .collect();
         items.sort_by(|a, b| a.drop_level.cmp(&b.drop_level).then(a.name.cmp(&b.name)));
-        let base = Base { id, name, item_class: pg.item_class.to_string(), max_affix: pg.max_affix, items };
-        out.push(Pool { base, mods, essences, desecrated: des, corrupted: cor, upgrades: upg, liquids: liq, otherworldly: other, anoints: anoints.clone(), group: pg.group.to_string() });
+        let base = Base {
+            id,
+            name,
+            item_class: pg.item_class.to_string(),
+            max_affix: pg.max_affix,
+            items,
+        };
+        out.push(Pool {
+            base,
+            mods,
+            essences,
+            desecrated: des,
+            corrupted: cor,
+            upgrades: upg,
+            liquids: liq,
+            otherworldly: other,
+            anoints: anoints.clone(),
+            group: pg.group.to_string(),
+        });
     }
     out
 }
@@ -841,7 +1238,10 @@ pub fn parse_all(pages: &[(&Page, String)], base_items_json: &str) -> Result<Par
         for pool in page_pools(pg, html, &repoe) {
             match groups.iter_mut().find(|g| g.name == pool.group) {
                 Some(g) => g.bases.push(pool.base.clone()),
-                None => groups.push(BaseGroup { name: pool.group.clone(), bases: vec![pool.base.clone()] }),
+                None => groups.push(BaseGroup {
+                    name: pool.group.clone(),
+                    bases: vec![pool.base.clone()],
+                }),
             }
             pools.insert(pool.base.id.clone(), pool);
         }
@@ -851,15 +1251,23 @@ pub fn parse_all(pages: &[(&Page, String)], base_items_json: &str) -> Result<Par
     }
     groups.sort_by(|a, b| a.name.cmp(&b.name));
     anyhow::ensure!(!pools.is_empty(), "the poe2db pages have no craftable bases");
-    Ok(Parsed { groups, pools, ids: Ids::default() })
+    Ok(Parsed {
+        groups,
+        pools,
+        ids: Ids::default(),
+    })
 }
 
 /// The cached files parsed, None if any is missing.
 pub fn load() -> Result<Option<Parsed>> {
-    let Ok(bi) = std::fs::read_to_string(base_items_path()) else { return Ok(None) };
+    let Ok(bi) = std::fs::read_to_string(base_items_path()) else {
+        return Ok(None);
+    };
     let mut pages = vec![];
     for pg in PAGES {
-        let Ok(h) = std::fs::read_to_string(page_path(pg.page)) else { return Ok(None) };
+        let Ok(h) = std::fs::read_to_string(page_path(pg.page)) else {
+            return Ok(None);
+        };
         pages.push((pg, h));
     }
     parse_all(&pages, &bi).map(Some)

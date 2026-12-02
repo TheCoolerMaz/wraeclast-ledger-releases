@@ -13,7 +13,7 @@ use std::path::PathBuf;
 struct Meta {
     name: String,
     saved: i64,
-    out: solver::Out,
+    out: solver::Solution,
     #[serde(default)]
     view: Value,
     #[serde(default)]
@@ -42,7 +42,7 @@ pub struct Info {
 pub struct Opened {
     pub name: String,
     pub saved: i64,
-    pub out: solver::Out,
+    pub out: solver::Solution,
     pub view: Value,
     pub check: Value,
 }
@@ -53,18 +53,44 @@ pub fn dir() -> PathBuf {
 /// A file stem from the name: its letters and digits, then a hash so names differing only in
 /// punctuation don't collide.
 fn stem(name: &str) -> String {
-    let mut slug: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let mut slug: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
     slug = slug.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
     slug.truncate(48);
-    let h = name.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    let h = name
+        .bytes()
+        .fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     format!("{slug}-{:08x}", h as u32)
 }
 fn info(m: &Meta, bytes: u64) -> Info {
-    Info { name: m.name.clone(), saved: m.saved, start_value: m.out.start_value, states: m.out.states, total: m.view.get("startDiv").and_then(|v| v.as_f64()).or(m.out.start_value).map(|v| v + m.view.get("basePrice").and_then(|b| b.as_f64()).unwrap_or(0.0)), summary: m.view.get("summary").and_then(|s| s.as_str()).map(String::from), bytes, pool_id: m.view.get("poolId").and_then(|s| s.as_str()).map(String::from), base: m.view.get("base").and_then(|s| s.as_str()).map(String::from) }
+    Info {
+        name: m.name.clone(),
+        saved: m.saved,
+        start_value: m.out.start_value,
+        states: m.out.states,
+        total: m
+            .view
+            .get("startDiv")
+            .and_then(|v| v.as_f64())
+            .or(m.out.start_value)
+            .map(|v| v + m.view.get("basePrice").and_then(|b| b.as_f64()).unwrap_or(0.0)),
+        summary: m.view.get("summary").and_then(|s| s.as_str()).map(String::from),
+        bytes,
+        pool_id: m.view.get("poolId").and_then(|s| s.as_str()).map(String::from),
+        base: m.view.get("base").and_then(|s| s.as_str()).map(String::from),
+    }
 }
 
 /// Saves the kept solve `id` under `name` (replacing a solve of that name).
-pub fn save(id: u64, name: &str, out: solver::Out, view: Value, check: Value) -> Result<Info> {
+pub fn save(id: u64, name: &str, out: solver::Solution, view: Value, check: Value) -> Result<Info> {
     let name = name.trim();
     anyhow::ensure!(!name.is_empty(), "Give the solve a name.");
     let d = dir();
@@ -73,7 +99,13 @@ pub fn save(id: u64, name: &str, out: solver::Out, view: Value, check: Value) ->
     let sp = d.join(format!("{st}.solve"));
     solver::write_kept(id, &sp)?;
     let saved = crate::cx::now();
-    let m = Meta { name: name.into(), saved, out, view, check };
+    let m = Meta {
+        name: name.into(),
+        saved,
+        out,
+        view,
+        check,
+    };
     let mp = d.join(format!("{st}.json"));
     let tmp = mp.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_vec(&m)?)?;
@@ -90,7 +122,12 @@ pub fn list() -> Result<Vec<Info>> {
         if p.extension().and_then(|x| x.to_str()) != Some("json") {
             continue;
         }
-        let Ok(m) = std::fs::read(&p).map_err(anyhow::Error::from).and_then(|b| Ok(serde_json::from_slice::<Meta>(&b)?)) else { continue };
+        let Ok(m) = std::fs::read(&p)
+            .map_err(anyhow::Error::from)
+            .and_then(|b| Ok(serde_json::from_slice::<Meta>(&b)?))
+        else {
+            continue;
+        };
         let sp = p.with_extension("solve");
         let Ok(md) = std::fs::metadata(&sp) else { continue };
         out.push(info(&m, md.len()));
@@ -103,13 +140,22 @@ fn read_meta(name: &str) -> Result<Meta> {
 }
 fn read_meta_in(d: &std::path::Path, name: &str) -> Result<Meta> {
     let st = stem(name.trim());
-    Ok(serde_json::from_slice(&std::fs::read(d.join(format!("{st}.json"))).map_err(|_| anyhow::anyhow!("No saved solve named \"{name}\"."))?)?)
+    Ok(serde_json::from_slice(
+        &std::fs::read(d.join(format!("{st}.json")))
+            .map_err(|_| anyhow::anyhow!("No saved solve named \"{name}\"."))?,
+    )?)
 }
 /// A saved solve's summary, view and emulator check without its states (the Crafts list's detail;
 /// `out.id` is stale: `open` keeps it again to query it).
 pub fn meta(name: &str) -> Result<Opened> {
     let m = read_meta(name)?;
-    Ok(Opened { name: m.name, saved: m.saved, out: m.out, view: m.view, check: m.check })
+    Ok(Opened {
+        name: m.name,
+        saved: m.saved,
+        out: m.out,
+        view: m.view,
+        check: m.check,
+    })
 }
 pub fn open(name: &str) -> Result<Opened> {
     let st = stem(name.trim());
@@ -117,7 +163,13 @@ pub fn open(name: &str) -> Result<Opened> {
     let m = read_meta(name)?;
     let mut out = m.out;
     out.id = solver::read_kept(&d.join(format!("{st}.solve")))?;
-    Ok(Opened { name: m.name, saved: m.saved, out, view: m.view, check: m.check })
+    Ok(Opened {
+        name: m.name,
+        saved: m.saved,
+        out,
+        view: m.view,
+        check: m.check,
+    })
 }
 /// Renames a saved solve (its two files moved to the new name's stem); refused when another solve has
 /// the new name.
@@ -130,7 +182,10 @@ fn rename_in(d: &std::path::Path, from: &str, to: &str) -> Result<Info> {
     let mut m = read_meta_in(d, from)?;
     let (a, b) = (stem(from.trim()), stem(to));
     if a != b {
-        anyhow::ensure!(!d.join(format!("{b}.json")).exists(), "A solve named \"{to}\" is already saved.");
+        anyhow::ensure!(
+            !d.join(format!("{b}.json")).exists(),
+            "A solve named \"{to}\" is already saved."
+        );
         std::fs::rename(d.join(format!("{a}.solve")), d.join(format!("{b}.solve")))?;
     }
     m.name = to.into();
@@ -141,7 +196,12 @@ fn rename_in(d: &std::path::Path, from: &str, to: &str) -> Result<Info> {
     if a != b {
         std::fs::remove_file(d.join(format!("{a}.json")))?;
     }
-    Ok(info(&m, std::fs::metadata(d.join(format!("{b}.solve"))).map(|x| x.len()).unwrap_or(0)))
+    Ok(info(
+        &m,
+        std::fs::metadata(d.join(format!("{b}.solve")))
+            .map(|x| x.len())
+            .unwrap_or(0),
+    ))
 }
 pub fn delete(name: &str) -> Result<()> {
     let st = stem(name.trim());

@@ -82,7 +82,10 @@ fn norm_trade(text: &str) -> (String, bool, bool) {
 fn depluralise(key: &str) -> String {
     key.split(' ')
         .map(|w| {
-            let w2 = w.strip_suffix('s').filter(|r| r.len() > 1 && !r.ends_with('s')).unwrap_or(w);
+            let w2 = w
+                .strip_suffix('s')
+                .filter(|r| r.len() > 1 && !r.ends_with('s'))
+                .unwrap_or(w);
             w2.to_string()
         })
         .collect::<Vec<_>>()
@@ -101,8 +104,17 @@ impl StatIndex {
                 let (key, local, global) = norm_trade(&e.text);
                 let i = ix.entries.len();
                 ix.exact.entry((grp.id.clone(), key.clone())).or_default().push(i);
-                ix.plural.entry((grp.id.clone(), depluralise(&key))).or_default().push(i);
-                ix.entries.push(StatEntry { id: e.id, text: e.text, group: grp.id.clone(), local, global });
+                ix.plural
+                    .entry((grp.id.clone(), depluralise(&key)))
+                    .or_default()
+                    .push(i);
+                ix.entries.push(StatEntry {
+                    id: e.id,
+                    text: e.text,
+                    group: grp.id.clone(),
+                    local,
+                    global,
+                });
             }
         }
         anyhow::ensure!(!ix.entries.is_empty(), "stats data has no entries");
@@ -121,7 +133,6 @@ impl StatIndex {
     pub fn by_id(&self, id: &str) -> Option<&StatEntry> {
         self.entries.iter().find(|e| e.id == id)
     }
-
 }
 
 /// One stat of the "add stat" autocomplete.
@@ -134,7 +145,18 @@ pub struct StatSuggestion {
 }
 
 /// Group order in suggestions: what's searched most first.
-const SUGGEST_GROUPS: &[&str] = &["pseudo", "explicit", "implicit", "rune", "enchant", "fractured", "desecrated", "crafted", "skill", "sanctum"];
+const SUGGEST_GROUPS: &[&str] = &[
+    "pseudo",
+    "explicit",
+    "implicit",
+    "rune",
+    "enchant",
+    "fractured",
+    "desecrated",
+    "crafted",
+    "skill",
+    "sanctum",
+];
 
 impl StatIndex {
     /// Top `limit` stats whose text contains every word of `q` (case-insensitive): the exact
@@ -161,11 +183,25 @@ impl StatIndex {
             } else {
                 3
             };
-            let g = SUGGEST_GROUPS.iter().position(|x| *x == e.group).unwrap_or(SUGGEST_GROUPS.len());
+            let g = SUGGEST_GROUPS
+                .iter()
+                .position(|x| *x == e.group)
+                .unwrap_or(SUGGEST_GROUPS.len());
             hits.push((rank, g, e.text.len(), e));
         }
-        hits.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)).then_with(|| a.3.text.cmp(&b.3.text)));
-        hits.into_iter().take(limit).map(|(_, _, _, e)| StatSuggestion { id: e.id.clone(), text: e.text.clone(), group: e.group.clone() }).collect()
+        hits.sort_by(|a, b| {
+            (a.0, a.1, a.2)
+                .cmp(&(b.0, b.1, b.2))
+                .then_with(|| a.3.text.cmp(&b.3.text))
+        });
+        hits.into_iter()
+            .take(limit)
+            .map(|(_, _, _, e)| StatSuggestion {
+                id: e.id.clone(),
+                text: e.text.clone(),
+                group: e.group.clone(),
+            })
+            .collect()
     }
 }
 
@@ -222,7 +258,11 @@ pub fn variants(text: &str) -> Vec<Variant> {
     let chars: Vec<char> = text.chars().collect();
     let nums = numbers(&text);
     let n = nums.len();
-    let mut masks: Vec<u32> = if n <= 4 { (0..(1u32 << n)).collect() } else { vec![(1u32 << n.min(31)) - 1, 0] };
+    let mut masks: Vec<u32> = if n <= 4 {
+        (0..(1u32 << n)).collect()
+    } else {
+        vec![(1u32 << n.min(31)) - 1, 0]
+    };
     masks.sort_by_key(|m| std::cmp::Reverse(m.count_ones()));
     let mut out = Vec::new();
     for m in masks {
@@ -246,15 +286,29 @@ pub fn variants(text: &str) -> Vec<Variant> {
     // "fire an additional Arrow" ↔ "fire # additional Arrows" (EE matchers carry value 1 for
     // these; only reachable through the plural fallback since the noun's number differs).
     if nums.is_empty() && text.contains(" an additional ") {
-        out.push(Variant { key: text.replacen(" an additional ", " # additional ", 1), values: vec![1.0], replaced: vec![] });
+        out.push(Variant {
+            key: text.replacen(" an additional ", " # additional ", 1),
+            values: vec![1.0],
+            replaced: vec![],
+        });
     }
     out
 }
 
 /// Negated pairs from EE's stat matchers (`negate: true`): the key itself, then each single swap.
 fn negations(key: &str) -> Vec<(String, bool)> {
-    const PAIRS: &[(&str, &str)] =
-        &[("reduced", "increased"), ("increased", "reduced"), ("less", "more"), ("more", "less"), ("slower", "faster"), ("faster", "slower"), ("shorter", "longer"), ("longer", "shorter"), ("fewer", "additional"), ("additional", "fewer")];
+    const PAIRS: &[(&str, &str)] = &[
+        ("reduced", "increased"),
+        ("increased", "reduced"),
+        ("less", "more"),
+        ("more", "less"),
+        ("slower", "faster"),
+        ("faster", "slower"),
+        ("shorter", "longer"),
+        ("longer", "shorter"),
+        ("fewer", "additional"),
+        ("additional", "fewer"),
+    ];
     let mut out = vec![(key.to_string(), false)];
     let words: Vec<&str> = key.split(' ').collect();
     for (wi, w) in words.iter().enumerate() {
@@ -314,8 +368,14 @@ impl StatIndex {
         let ents: Vec<&StatEntry> = idx.iter().map(|&i| &self.entries[i]).collect();
         let has_local = ents.iter().any(|e| e.local);
         let (weapon, armour) = kind;
-        let want_local = has_local && ((weapon && WEAPON_LOCAL.iter().any(|w| key.contains(w))) || (armour && ARMOUR_LOCAL.iter().any(|w| key.contains(w))));
-        let mut chosen: Vec<&StatEntry> = ents.iter().copied().filter(|e| if has_local { e.local == want_local } else { true }).collect();
+        let want_local = has_local
+            && ((weapon && WEAPON_LOCAL.iter().any(|w| key.contains(w)))
+                || (armour && ARMOUR_LOCAL.iter().any(|w| key.contains(w))));
+        let mut chosen: Vec<&StatEntry> = ents
+            .iter()
+            .copied()
+            .filter(|e| if has_local { e.local == want_local } else { true })
+            .collect();
         if chosen.is_empty() {
             chosen = ents;
         }
@@ -326,7 +386,11 @@ impl StatIndex {
 
     /// Matches one stat text (possibly several lines joined with "\n") from `section`.
     pub fn match_text(&self, text: &str, section: Section, item: Option<&ParsedItem>) -> Option<StatMatch> {
-        self.match_on(text, section, item.map_or((false, false), |it| (it.is_weapon(), it.is_armour())))
+        self.match_on(
+            text,
+            section,
+            item.map_or((false, false), |it| (it.is_weapon(), it.is_armour())),
+        )
     }
 
     /// `match_text` for a line on a weapon (`kind.0`) or an armour piece with local defences

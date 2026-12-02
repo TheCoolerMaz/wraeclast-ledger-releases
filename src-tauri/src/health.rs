@@ -47,7 +47,11 @@ const DAY_S: i64 = 86_400;
 const SHOW: usize = 12;
 
 fn days(s: f64) -> String {
-    if s < 1.0 { "today".into() } else { format!("{s:.0} d old") }
+    if s < 1.0 {
+        "today".into()
+    } else {
+        format!("{s:.0} d old")
+    }
 }
 
 fn listed(mut v: Vec<String>) -> Vec<String> {
@@ -87,19 +91,29 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
             if let Some(l) = l {
                 let lat = query::latest_hour(conn, l.id)?.unwrap_or(h);
                 age_h = query::league_age_h(conn, l.id, lat)?;
-                detail.push(format!("{}: {} markets in the newest hour, {} hours stored", l.name, l.markets_latest, l.hours_stored));
+                detail.push(format!(
+                    "{}: {} markets in the newest hour, {} hours stored",
+                    l.name, l.markets_latest, l.hours_stored
+                ));
                 if let Some(a) = age_h {
-                    detail.push(format!("New league: {a} h old (the launch calibration applies up to 240 h)"));
+                    detail.push(format!(
+                        "New league: {a} h old (the launch calibration applies up to 240 h)"
+                    ));
                 }
             }
             let names: Vec<&str> = leagues.iter().map(|l| l.name.as_str()).collect();
             detail.push(format!("Leagues: {}", names.join(", ")));
             checks.push(Check {
                 area: "Market data",
-                level: if old > STALE_MARKET_S + 3600 { Level::Warn } else { Level::Ok },
+                level: if old > STALE_MARKET_S + 3600 {
+                    Level::Warn
+                } else {
+                    Level::Ok
+                },
                 summary: format!("newest hour {} min old", old.max(0) / 60),
                 detail,
-                fix: (old > STALE_MARKET_S + 3600).then(|| "Sync (CLI: ledger sync); GGG may not have published the hour yet".into()),
+                fix: (old > STALE_MARKET_S + 3600)
+                    .then(|| "Sync (CLI: ledger sync); GGG may not have published the hour yet".into()),
             });
         }
     }
@@ -122,11 +136,19 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
                  SELECT i.meta, i.name, i.gold_fee IS NULL FROM item i JOIN t ON t.id = i.id
                  WHERE i.name IS NULL OR i.gold_fee IS NULL ORDER BY i.meta",
             )?;
-            let rows: Vec<(String, Option<String>, bool)> =
-                st.query_map(params![l.id, h - DAY_S], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
-            let no_fee: Vec<String> =
-                rows.iter().filter(|r| r.2).map(|r| r.1.clone().unwrap_or_else(|| items::fallback_name(&r.0))).collect();
-            let no_name: Vec<String> = rows.iter().filter(|r| r.1.is_none()).map(|r| items::fallback_name(&r.0)).collect();
+            let rows: Vec<(String, Option<String>, bool)> = st
+                .query_map(params![l.id, h - DAY_S], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let no_fee: Vec<String> = rows
+                .iter()
+                .filter(|r| r.2)
+                .map(|r| r.1.clone().unwrap_or_else(|| items::fallback_name(&r.0)))
+                .collect();
+            let no_name: Vec<String> = rows
+                .iter()
+                .filter(|r| r.1.is_none())
+                .map(|r| items::fallback_name(&r.0))
+                .collect();
             if !no_fee.is_empty() {
                 level = Level::Warn;
                 detail.push(format!(
@@ -137,14 +159,21 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
             }
             if !no_name.is_empty() {
                 level = Level::Warn;
-                detail.push(format!("{} traded item(s) with no name (shown by their metadata id):", no_name.len()));
+                detail.push(format!(
+                    "{} traded item(s) with no name (shown by their metadata id):",
+                    no_name.len()
+                ));
                 detail.extend(listed(no_name));
             }
             if level == Level::Warn {
                 let next = fetched.map_or(0, |t| (t + items::REFRESH_SECS - now).max(0));
                 fix = Some(format!(
                     "Item data refreshes with a sync once it is 7 days old ({}); repoe-fork may lag a patch by days",
-                    if next > 0 { format!("next in {:.0} d", next as f64 / DAY_S as f64) } else { "due at the next sync".into() }
+                    if next > 0 {
+                        format!("next in {:.0} d", next as f64 / DAY_S as f64)
+                    } else {
+                        "due at the next sync".into()
+                    }
                 ));
             }
         }
@@ -152,8 +181,20 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
         if let Some(f) = failed.filter(|&f| fetched.is_none_or(|t| f > t)) {
             level = Level::Warn;
             let next = (f + items::retry_secs(conn)? - now).max(0);
-            let when = if next >= 3600 { format!("in {:.0} h", next as f64 / 3600.0) } else if next > 0 { format!("in {} min", (next + 59) / 60) } else { "at the next sync".into() };
-            let kept = if fetched.is_some() { "the old data is kept" } else if snapshot.is_some() { "the copy bundled with the app is used" } else { "no item data yet" };
+            let when = if next >= 3600 {
+                format!("in {:.0} h", next as f64 / 3600.0)
+            } else if next > 0 {
+                format!("in {} min", (next + 59) / 60)
+            } else {
+                "at the next sync".into()
+            };
+            let kept = if fetched.is_some() {
+                "the old data is kept"
+            } else if snapshot.is_some() {
+                "the copy bundled with the app is used"
+            } else {
+                "no item data yet"
+            };
             detail.insert(0, format!("The last download failed; {kept}; tried again {when}"));
             if let Some(why) = db::kv_get(conn, "base_items_error")? {
                 detail.insert(1, format!("Error: {why}"));
@@ -163,14 +204,23 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
             (Some(t), _) => format!("repoe-fork data {}", days((now - t) as f64 / DAY_S as f64)),
             (None, Some(made)) => {
                 level = Level::Warn;
-                format!("copy bundled with the app ({}; not downloaded yet)", days((now - made) as f64 / DAY_S as f64))
+                format!(
+                    "copy bundled with the app ({}; not downloaded yet)",
+                    days((now - made) as f64 / DAY_S as f64)
+                )
             }
             (None, None) => {
                 level = Level::Error;
                 "never downloaded".into()
             }
         };
-        checks.push(Check { area: "Item data", level, summary, detail, fix });
+        checks.push(Check {
+            area: "Item data",
+            level,
+            summary,
+            detail,
+            fix,
+        });
     }
 
     // ---- trade-site static data
@@ -204,7 +254,11 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
         checks.push(Check {
             area: "Trade-site data",
             level,
-            summary: if present == 0 { "not downloaded (Trade tab: refresh)".into() } else { format!("oldest file {}", days(oldest)) },
+            summary: if present == 0 {
+                "not downloaded (Trade tab: refresh)".into()
+            } else {
+                format!("oldest file {}", days(oldest))
+            },
             detail,
             fix: Some(if next > 0.0 {
                 format!("Refresh (Trade tab) allowed in {next:.0} d (at most weekly)")
@@ -228,11 +282,17 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
                 }
                 if !c.known_unread.is_empty() {
                     let names: Vec<&str> = c.known_unread.iter().map(|(c, _)| c.as_str()).collect();
-                    detail.push(format!("Not read since before 1.0 (check poe2db for a page after a patch): {}", names.join(", ")));
+                    detail.push(format!(
+                        "Not read since before 1.0 (check poe2db for a page after a patch): {}",
+                        names.join(", ")
+                    ));
                 }
                 if !c.empty.is_empty() {
                     level = level.max_with(Level::Warn);
-                    detail.push(format!("Pages whose item class has no bases any more: {}", c.empty.join(", ")));
+                    detail.push(format!(
+                        "Pages whose item class has no bases any more: {}",
+                        c.empty.join(", ")
+                    ));
                 }
             }
             Some(Err(e)) => {
@@ -255,7 +315,10 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
             fix: Some(if st.can_refresh {
                 "Refresh allowed (Craft tab) for the files a week old".into()
             } else {
-                format!("Refresh (Craft tab) allowed in {:.0} d", (7.0 - st.age_days.unwrap_or(0.0)).max(0.0))
+                format!(
+                    "Refresh (Craft tab) allowed in {:.0} d",
+                    (7.0 - st.age_days.unwrap_or(0.0)).max(0.0)
+                )
             }),
         });
         let coe = craft::coe_status();
@@ -266,15 +329,28 @@ pub fn report(conn: &Connection, league: Option<&str>) -> Result<Health> {
                 (true, Some(d)) => format!("downloaded {}", days(d)),
                 _ => "not downloaded (only needed to import its simulator)".into(),
             },
-            detail: coe.last_modified.map(|m| vec![format!("Craft of Exile last changed it {m}")]).unwrap_or_default(),
+            detail: coe
+                .last_modified
+                .map(|m| vec![format!("Craft of Exile last changed it {m}")])
+                .unwrap_or_default(),
             fix: None,
         });
     }
 
     // ---- Path of Building
-    checks.push(pob_check(&crate::pob::pob_src(), &dirs::home_dir().unwrap_or_default().join("Games").join("PathOfBuilding-PoE2")));
+    checks.push(pob_check(
+        &crate::pob::pob_src(),
+        &dirs::home_dir()
+            .unwrap_or_default()
+            .join("Games")
+            .join("PathOfBuilding-PoE2"),
+    ));
 
-    Ok(Health { league: pick.map(|l| l.name.clone()), league_age_h: age_h, checks })
+    Ok(Health {
+        league: pick.map(|l| l.name.clone()),
+        league_age_h: age_h,
+        checks,
+    })
 }
 
 impl Level {
@@ -300,7 +376,12 @@ fn latest_tree(src: &Path) -> Option<String> {
     let g = std::fs::read_to_string(src.join("src").join("GameVersions.lua")).ok()?;
     let line = g.lines().find(|l| l.trim_start().starts_with("treeVersionList"))?;
     let list = &line[line.find('{')? + 1..line.find('}')?];
-    Some(list.split(',').filter_map(|v| v.trim().strip_prefix('"')?.strip_suffix('"')).next_back()?.to_string())
+    Some(
+        list.split(',')
+            .filter_map(|v| v.trim().strip_prefix('"')?.strip_suffix('"'))
+            .next_back()?
+            .to_string(),
+    )
 }
 
 /// The checkout's commit: `.git/HEAD` → ref file or packed-refs (no git process).
@@ -308,10 +389,14 @@ fn git_head(src: &Path) -> Option<String> {
     let git = src.join(".git");
     let head = std::fs::read_to_string(git.join("HEAD")).ok()?;
     let head = head.trim();
-    let Some(r) = head.strip_prefix("ref: ") else { return Some(head.chars().take(8).collect()) };
+    let Some(r) = head.strip_prefix("ref: ") else {
+        return Some(head.chars().take(8).collect());
+    };
     let sha = std::fs::read_to_string(git.join(r)).ok().or_else(|| {
         let p = std::fs::read_to_string(git.join("packed-refs")).ok()?;
-        p.lines().find(|l| l.ends_with(r)).map(|l| l.split(' ').next().unwrap_or("").to_string())
+        p.lines()
+            .find(|l| l.ends_with(r))
+            .map(|l| l.split(' ').next().unwrap_or("").to_string())
     })?;
     let branch = r.rsplit('/').next().unwrap_or(r);
     Some(format!("{branch} {}", sha.trim().chars().take(8).collect::<String>()))

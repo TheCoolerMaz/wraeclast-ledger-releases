@@ -67,7 +67,9 @@ pub fn limits() -> Vec<PolicyView> {
 
 fn url(segments: &[&str], query: Option<(&str, &str)>) -> Result<reqwest::Url> {
     let mut u = reqwest::Url::parse(HOST)?;
-    u.path_segments_mut().map_err(|_| anyhow!("bad base url"))?.extend(segments);
+    u.path_segments_mut()
+        .map_err(|_| anyhow!("bad base url"))?
+        .extend(segments);
     if let Some((k, v)) = query {
         u.query_pairs_mut().append_pair(k, v);
     }
@@ -87,10 +89,15 @@ fn cache_put(key: String, body: &str) {
 
 /// Writes the raw response to $WL_TRADE_DUMP (if set), for refreshing test samples.
 fn dump(policy: Policy, status: u16, headers: &reqwest::header::HeaderMap, body: &str) {
-    let Ok(dir) = std::env::var("WL_TRADE_DUMP") else { return };
+    let Ok(dir) = std::env::var("WL_TRADE_DUMP") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     let _ = std::fs::create_dir_all(&dir);
-    let ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let ms = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     let tag = format!("{}-{ms}", policy.name());
     let mut h = format!("HTTP {status}\n");
     for (k, v) in headers {
@@ -114,7 +121,10 @@ async fn send(policy: Policy, also: &[Policy], url: reqwest::Url, body: Option<&
     }
     let http = http()?;
     let req = match body {
-        Some(b) => http.post(url.clone()).header("Content-Type", "application/json").body(b.to_string()),
+        Some(b) => http
+            .post(url.clone())
+            .header("Content-Type", "application/json")
+            .body(b.to_string()),
         None => http.get(url.clone()),
     }
     .header("Accept", "application/json");
@@ -142,7 +152,10 @@ async fn send(policy: Policy, also: &[Policy], url: reqwest::Url, body: Option<&
         l.note_429(policy, kept, &text, Instant::now(), SystemTime::now());
         let d = l.on_429(get("retry-after").as_deref(), Instant::now());
         drop(l);
-        bail!("Trade site: HTTP 429 Too Many Requests. Not retried; all trade requests blocked for {} s.", d.as_secs());
+        bail!(
+            "Trade site: HTTP 429 Too Many Requests. Not retried; all trade requests blocked for {} s.",
+            d.as_secs()
+        );
     }
     if status.as_u16() == 403 {
         let cf = get("cf-mitigated").is_some() || text.contains("Just a moment") || text.contains("challenge-platform");
@@ -155,7 +168,12 @@ async fn send(policy: Policy, also: &[Policy], url: reqwest::Url, body: Option<&
         );
     }
     if let Ok(e) = serde_json::from_str::<ErrorBody>(&text) {
-        bail!("Trade site error {} (HTTP {}): {}", e.error.code, status.as_u16(), e.error.message);
+        bail!(
+            "Trade site error {} (HTTP {}): {}",
+            e.error.code,
+            status.as_u16(),
+            e.error.message
+        );
     }
     if !status.is_success() {
         let snip: String = text.chars().take(200).collect();
@@ -177,9 +195,15 @@ async fn cached(policy: Policy, also: &[Policy], url: reqwest::Url, body: Option
 /// POST /api/trade2/search/{league} for a filter state (body built by `filters::body`).
 /// Returns the result ids (cheapest first) and whether it came from the 5-minute cache.
 pub async fn search(league: &str, state: &filters::FilterState) -> Result<(SearchResult, bool)> {
-    anyhow::ensure!(state.is_searchable(), "nothing to search: type an item name or set a filter");
+    anyhow::ensure!(
+        state.is_searchable(),
+        "nothing to search: type an item name or set a filter"
+    );
     // Every caller, not only the Trade tab's Search button: a certain 400 still costs a request.
-    anyhow::ensure!(!state.has_weighted_sum(), "weighted sums are refused without signing in: untick the weighted group, or open it on the trade site ↗");
+    anyhow::ensure!(
+        !state.has_weighted_sum(),
+        "weighted sums are refused without signing in: untick the weighted group, or open it on the trade site ↗"
+    );
     search_value(league, &filters::body(state, &items())).await
 }
 
@@ -189,13 +213,20 @@ pub async fn search(league: &str, state: &filters::FilterState) -> Result<(Searc
 pub fn site_link(league: &str, state: &filters::FilterState) -> Result<String> {
     anyhow::ensure!(!league.trim().is_empty(), "no league selected");
     let mut u = url(&["trade2", "search", "poe2", league], None)?;
-    u.query_pairs_mut().append_pair("q", &filters::body(state, &items()).to_string());
+    u.query_pairs_mut()
+        .append_pair("q", &filters::body(state, &items()).to_string());
     Ok(u.into())
 }
 
 /// POST /api/trade2/search/{league} with a prepared body.
 pub async fn search_value(league: &str, body: &Value) -> Result<(SearchResult, bool)> {
-    let (text, hit) = cached(Policy::Search, &[Policy::Fetch], url(&["api", "trade2", "search", league], None)?, Some(body)).await?;
+    let (text, hit) = cached(
+        Policy::Search,
+        &[Policy::Fetch],
+        url(&["api", "trade2", "search", league], None)?,
+        Some(body),
+    )
+    .await?;
     Ok((serde_json::from_str(&text).context("decode search response")?, hit))
 }
 
@@ -233,7 +264,9 @@ pub fn stat_index() -> Option<Arc<stats::StatIndex>> {
 
 /// The cached item list (empty if not downloaded).
 pub fn items() -> Arc<Vec<static_data::ItemEntry>> {
-    ITEMS.get(static_data::Kind::Items, static_data::parse_items).unwrap_or_default()
+    ITEMS
+        .get(static_data::Kind::Items, static_data::parse_items)
+        .unwrap_or_default()
 }
 
 /// The cached filter definitions (None if not downloaded).
@@ -254,8 +287,14 @@ fn is_id(s: &str) -> bool {
 
 /// GET /api/trade2/fetch/{ids}?query={id}, at most `FETCH_MAX` ids. Null entries are dropped.
 pub async fn fetch(query_id: &str, ids: &[String]) -> Result<Vec<FetchResult>> {
-    anyhow::ensure!(!ids.is_empty() && ids.len() <= FETCH_MAX, "fetch takes 1..={FETCH_MAX} ids");
-    anyhow::ensure!(is_id(query_id) && ids.iter().all(|i| is_id(i)), "malformed query or listing id");
+    anyhow::ensure!(
+        !ids.is_empty() && ids.len() <= FETCH_MAX,
+        "fetch takes 1..={FETCH_MAX} ids"
+    );
+    anyhow::ensure!(
+        is_id(query_id) && ids.iter().all(|i| is_id(i)),
+        "malformed query or listing id"
+    );
     let u = url(&["api", "trade2", "fetch", &ids.join(",")], Some(("query", query_id)))?;
     let (text, _) = cached(Policy::Fetch, &[], u, None).await?;
     let r: FetchResponse = serde_json::from_str(&text).context("decode fetch response")?;
@@ -287,7 +326,9 @@ impl RawItems {
     }
     /// Adds every listing of a fetch response body.
     pub fn insert_response(&mut self, body: &str) {
-        let Ok(v) = serde_json::from_str::<Value>(body) else { return };
+        let Ok(v) = serde_json::from_str::<Value>(body) else {
+            return;
+        };
         for r in v.get("result").and_then(Value::as_array).into_iter().flatten() {
             if let (Some(id), Some(item)) = (r.get("id").and_then(Value::as_str), r.get("item")) {
                 self.insert(id.to_string(), item.clone());
@@ -303,7 +344,9 @@ fn remember_items(body: &str) {
 /// `(id, item JSON)` for the given listing ids that were fetched recently (others are skipped).
 pub fn raw_items(ids: &[String]) -> Vec<(String, Value)> {
     let m = lock(&RAW_ITEMS);
-    ids.iter().filter_map(|id| m.get(id).map(|v| (id.clone(), v.clone()))).collect()
+    ids.iter()
+        .filter_map(|id| m.get(id).map(|v| (id.clone(), v.clone())))
+        .collect()
 }
 
 /// GET /api/trade2/data/{kind} into the disk cache, unless the cached copy is under a week old.
@@ -312,7 +355,13 @@ pub async fn refresh_static(kind: static_data::Kind) -> Result<bool> {
     if static_data::is_fresh(kind) {
         return Ok(false);
     }
-    let text = send(Policy::Data, &[], url(&["api", "trade2", "data", kind.name()], None)?, None).await?;
+    let text = send(
+        Policy::Data,
+        &[],
+        url(&["api", "trade2", "data", kind.name()], None)?,
+        None,
+    )
+    .await?;
     static_data::save(kind, &text)?;
     Ok(true)
 }
@@ -329,7 +378,11 @@ pub async fn refresh_static_many(kinds: &[static_data::Kind]) -> Result<Vec<stat
             continue;
         }
         if !done.is_empty() {
-            let wait = limits().iter().find(|v| v.policy == Policy::Data).map(|v| v.wait_s).unwrap_or(0.0);
+            let wait = limits()
+                .iter()
+                .find(|v| v.policy == Policy::Data)
+                .map(|v| v.wait_s)
+                .unwrap_or(0.0);
             if v_secs(wait) > MAX_STEP_WAIT {
                 break;
             }
@@ -348,14 +401,21 @@ fn v_secs(s: f64) -> Duration {
 
 /// Exchange id → display name, from the cached static data (empty if not downloaded).
 pub fn currency_names() -> HashMap<String, String> {
-    static_data::static_entries().iter().map(|e| (e.id.clone(), e.text.clone())).collect()
+    static_data::static_entries()
+        .iter()
+        .map(|e| (e.id.clone(), e.text.clone()))
+        .collect()
 }
 
 /// Item name (lowercase) → Divine value of one unit from the exchange valuation (24h, this
 /// league). Several metas can share a name: the most-traded one wins.
 pub fn exchange_values(conn: &Connection, league: &str) -> Result<HashMap<String, f64>> {
-    let Some(l) = crate::db::league_id(conn, league)? else { return Ok(HashMap::new()) };
-    let Some(latest) = crate::query::latest_hour(conn, l)? else { return Ok(HashMap::new()) };
+    let Some(l) = crate::db::league_id(conn, league)? else {
+        return Ok(HashMap::new());
+    };
+    let Some(latest) = crate::query::latest_hour(conn, l)? else {
+        return Ok(HashMap::new());
+    };
     let vals = crate::query::values_24h(conn, l, latest)?;
     let mut by_name: HashMap<String, (f64, f64)> = HashMap::new();
     for (id, name) in crate::query::names(conn)? {
@@ -373,5 +433,8 @@ pub fn exchange_values(conn: &Connection, league: &str) -> Result<HashMap<String
 /// valuation. Ids whose name has no exchange value are left out.
 pub fn currency_div(conn: &Connection, league: &str, names: &HashMap<String, String>) -> Result<HashMap<String, f64>> {
     let by_name = exchange_values(conn, league)?;
-    Ok(names.iter().filter_map(|(id, n)| by_name.get(&n.to_lowercase()).map(|v| (id.clone(), *v))).collect())
+    Ok(names
+        .iter()
+        .filter_map(|(id, n)| by_name.get(&n.to_lowercase()).map(|v| (id.clone(), *v)))
+        .collect())
 }

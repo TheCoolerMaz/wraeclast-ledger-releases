@@ -27,7 +27,13 @@ pub fn aggregate(conn: &Connection, league: i64, from: i64, to: i64) -> Result<V
          GROUP BY a, b",
     )?;
     let rows = st.query_map(params![league, from, to], |r| {
-        Ok(PairAgg { a: r.get(0)?, b: r.get(1)?, vol_a: r.get(2)?, vol_b: r.get(3)?, hours: r.get(4)? })
+        Ok(PairAgg {
+            a: r.get(0)?,
+            b: r.get(1)?,
+            vol_a: r.get(2)?,
+            vol_b: r.get(3)?,
+            hours: r.get(4)?,
+        })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
@@ -114,10 +120,16 @@ pub fn values(pairs: &[PairAgg], base: i64) -> HashMap<i64, Val> {
 
     let mut out: HashMap<i64, Val> = HashMap::new();
     for p in &pairs {
-        let (Some(&la), Some(&lb)) = (lv.get(&p.a), lv.get(&p.b)) else { continue };
+        let (Some(&la), Some(&lb)) = (lv.get(&p.a), lv.get(&p.b)) else {
+            continue;
+        };
         for (x, vx, l) in [(p.a, p.vol_a, la), (p.b, p.vol_b, lb)] {
             let v = l.exp();
-            let e = out.entry(x).or_insert(Val { value: v, vol_base: 0.0, pairs: 0 });
+            let e = out.entry(x).or_insert(Val {
+                value: v,
+                vol_base: 0.0,
+                pairs: 0,
+            });
             e.vol_base += vx as f64 * v;
             e.pairs += 1;
         }

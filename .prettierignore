@@ -1,0 +1,8 @@
+# Generated, fixtures and docs: not formatted
+scripts/trade-ui-harness/fixtures/
+scripts/trade-ui-harness/shots/
+src/tabs/evs/runeList.ts
+src/tabs/evs/gemList.ts
+*.md
+*.json
+*.html

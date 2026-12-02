@@ -9,9 +9,9 @@
 //! The passive tree (Tree tab: export for drawing, optimiser) runs in a second sidecar process
 //! of the same script, so a long optimise doesn't hold up Trade scoring. See `pob/tree.lua`.
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -253,30 +253,49 @@ pub fn pob_src() -> PathBuf {
     std::env::var_os("WL_POB_SRC")
         .map(PathBuf::from)
         .or_else(|| BUNDLED.get().cloned())
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Games").join("PathOfBuilding-PoE2-src"))
+        .unwrap_or_else(|| {
+            dirs::home_dir()
+                .unwrap_or_default()
+                .join("Games")
+                .join("PathOfBuilding-PoE2-src")
+        })
 }
 
 const LUAJIT: &str = if cfg!(windows) { "luajit.exe" } else { "luajit" };
 
 /// The bundled luajit, else the first on PATH.
 fn luajit() -> Option<PathBuf> {
-    BUNDLED.get().map(|d| d.join("bin").join(LUAJIT)).filter(|p| p.is_file()).or_else(|| {
-        std::env::var_os("PATH")
-            .into_iter()
-            .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
-            .map(|d| d.join(LUAJIT))
-            .find(|p| p.is_file())
-    })
+    BUNDLED
+        .get()
+        .map(|d| d.join("bin").join(LUAJIT))
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            std::env::var_os("PATH")
+                .into_iter()
+                .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
+                .map(|d| d.join(LUAJIT))
+                .find(|p| p.is_file())
+        })
 }
 
 /// Why the sidecar can't run here, if it can't.
 pub fn setup_problem() -> Option<String> {
     if luajit().is_none() {
-        return Some(if cfg!(windows) { "luajit.exe isn't on PATH" } else { "luajit isn't installed (Arch: pacman -S luajit; Debian / Ubuntu: apt install luajit)" }.into());
+        return Some(
+            if cfg!(windows) {
+                "luajit.exe isn't on PATH"
+            } else {
+                "luajit isn't installed (Arch: pacman -S luajit; Debian / Ubuntu: apt install luajit)"
+            }
+            .into(),
+        );
     }
     let src = pob_src();
     if !src.join("src").join("HeadlessWrapper.lua").is_file() {
-        return Some(format!("Path of Building (PoE2) source not found at {} (set WL_POB_SRC)", src.display()));
+        return Some(format!(
+            "Path of Building (PoE2) source not found at {} (set WL_POB_SRC)",
+            src.display()
+        ));
     }
     None
 }
@@ -300,7 +319,8 @@ fn classify(line: &str) -> Option<Line> {
     } else if let Some(j) = line.strip_prefix(TASK_PREFIX) {
         Some(Line::Task(j.to_string()))
     } else {
-        line.strip_prefix(PROGRESS_PREFIX).map(|j| Line::Progress(j.to_string()))
+        line.strip_prefix(PROGRESS_PREFIX)
+            .map(|j| Line::Progress(j.to_string()))
     }
 }
 
@@ -311,7 +331,11 @@ fn classify(line: &str) -> Option<Line> {
 const SIDECAR_MEM_MB: u64 = 4096;
 
 fn mem_limit_bytes() -> u64 {
-    std::env::var("WL_POB_MEM_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(SIDECAR_MEM_MB) << 20
+    std::env::var("WL_POB_MEM_MB")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(SIDECAR_MEM_MB)
+        << 20
 }
 
 #[cfg(unix)]
@@ -321,7 +345,10 @@ fn limit_memory(cmd: &mut Command) {
     // SAFETY: setrlimit is async-signal-safe, the only call between fork and exec
     unsafe {
         cmd.pre_exec(move || {
-            let l = libc::rlimit { rlim_cur: bytes, rlim_max: bytes };
+            let l = libc::rlimit {
+                rlim_cur: bytes,
+                rlim_max: bytes,
+            };
             if libc::setrlimit(libc::RLIMIT_AS, &l) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
@@ -350,8 +377,9 @@ mod job {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOB_OBJECT_LIMIT_PROCESS_MEMORY, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
     };
 
     pub struct Job(HANDLE);
@@ -372,10 +400,17 @@ mod job {
             }
             let job = Job(h);
             let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            info.BasicLimitInformation.LimitFlags =
+                JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             info.ProcessMemoryLimit = bytes as usize;
             let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
-            if SetInformationJobObject(h, JobObjectExtendedLimitInformation, &info as *const _ as *const _, size) == 0 {
+            if SetInformationJobObject(
+                h,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                size,
+            ) == 0
+            {
                 return None;
             }
             if AssignProcessToJobObject(h, child.as_raw_handle() as HANDLE) == 0 {
@@ -393,7 +428,9 @@ fn write_script(path: &Path, text: &str) -> Result<()> {
     if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
         return Ok(());
     }
-    let tmp = path.with_extension(format!("{}.{:?}.tmp", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
+    let tmp = path.with_extension(
+        format!("{}.{:?}.tmp", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""),
+    );
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
@@ -502,7 +539,12 @@ impl Sidecar {
     }
 
     /// `read_with`, task lines (a tree optimise's cut sets for workers) going to `on_task`.
-    fn read_with_tasks(&mut self, timeout: Duration, on_progress: &mut dyn FnMut(Value), on_task: &mut dyn FnMut(&str)) -> Result<Value> {
+    fn read_with_tasks(
+        &mut self,
+        timeout: Duration,
+        on_progress: &mut dyn FnMut(Value),
+        on_task: &mut dyn FnMut(&str),
+    ) -> Result<Value> {
         loop {
             match self.rx.recv_timeout(timeout) {
                 Ok(Line::Response(line)) => return serde_json::from_str(&line).context("decode PoB response"),
@@ -539,8 +581,16 @@ impl Sidecar {
             out.push_str(&format!(" (exit code {c})"));
         }
         // a Lua error is "luajit: file:line: message" followed by "stack traceback:"; keep the message
-        let msg: Vec<&str> = tail.iter().map(String::as_str).take_while(|l| !l.starts_with("stack traceback")).collect();
-        let msg = if msg.is_empty() { tail.iter().map(String::as_str).collect::<Vec<_>>() } else { msg };
+        let msg: Vec<&str> = tail
+            .iter()
+            .map(String::as_str)
+            .take_while(|l| !l.starts_with("stack traceback"))
+            .collect();
+        let msg = if msg.is_empty() {
+            tail.iter().map(String::as_str).collect::<Vec<_>>()
+        } else {
+            msg
+        };
         let msg = msg.iter().rev().take(3).rev().copied().collect::<Vec<_>>().join(" | ");
         if !msg.is_empty() {
             out.push_str(": ");
@@ -588,8 +638,12 @@ impl Sidecar {
             return Ok(s.clone());
         }
         self.loaded = None;
-        let v = self.request(&json!({ "cmd": "load", "code": code, "dps_skill": skill }), LOAD_TIMEOUT)?;
-        let s: BuildSummary = serde_json::from_value(v.get("build").cloned().unwrap_or_default()).context("decode build summary")?;
+        let v = self.request(
+            &json!({ "cmd": "load", "code": code, "dps_skill": skill }),
+            LOAD_TIMEOUT,
+        )?;
+        let s: BuildSummary =
+            serde_json::from_value(v.get("build").cloned().unwrap_or_default()).context("decode build summary")?;
         SUMMARIES.put(cache_key.clone(), s.clone());
         self.loaded = Some((cache_key, s.clone()));
         Ok(s)
@@ -611,7 +665,10 @@ struct Kept<T> {
 
 impl<T: Clone> Kept<T> {
     const fn new(cap: usize) -> Self {
-        Kept { cap, list: Mutex::new(std::collections::VecDeque::new()) }
+        Kept {
+            cap,
+            list: Mutex::new(std::collections::VecDeque::new()),
+        }
     }
 
     fn get(&self, key: &str) -> Option<T> {
@@ -639,7 +696,6 @@ impl<T: Clone> Kept<T> {
         self.put(key, v.clone());
         Ok(v)
     }
-
 }
 
 /// Build summaries by `load_key`: every load's, and each plan command's new build.
@@ -697,9 +753,11 @@ static TREE_LAST_USE: LazyLock<Mutex<std::time::Instant>> = LazyLock::new(|| Mut
 fn watch_tree_idle() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        std::thread::spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
-            stop_tree_if_idle(TREE_IDLE);
+        std::thread::spawn(|| {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                stop_tree_if_idle(TREE_IDLE);
+            }
         });
     });
 }
@@ -734,7 +792,11 @@ fn with_slot<T>(slot: &'static Slot, f: impl FnOnce(&mut Sidecar) -> Result<T>) 
         // A crash, timeout or the memory ceiling leaves PoB in an unknown state: a new process. Any
         // other error may have struck between a tree change and its undo (an optimise's final apply,
         // a skills switch): the build is loaded again next time instead of trusted.
-        if m.contains("PoB took longer") || m.contains("PoB exited") || m.contains("write to PoB") || m.contains("not enough memory") {
+        if m.contains("PoB took longer")
+            || m.contains("PoB exited")
+            || m.contains("write to PoB")
+            || m.contains("not enough memory")
+        {
             *g = None;
         } else if let Some(s) = g.as_mut() {
             s.loaded = None;
@@ -765,7 +827,10 @@ impl Sidecar {
 /// tests: PoB's main skill, or the strongest when that has no DPS).
 fn code_or_saved(code: Option<&str>) -> Option<Active> {
     match code {
-        Some(c) => Some(Active { code: c.to_string(), skill: None }),
+        Some(c) => Some(Active {
+            code: c.to_string(),
+            skill: None,
+        }),
         None => crate::characters::active_build().map(|(code, skill)| Active { code, skill }),
     }
 }
@@ -776,7 +841,10 @@ fn tree_export(code: Option<&Active>, part: &str) -> Result<Value> {
         if let Some(c) = code {
             s.load_active(c)?;
         }
-        let v = s.request(&json!({ "cmd": "tree", "part": part, "fresh": code.is_none() }), TREE_TIMEOUT)?;
+        let v = s.request(
+            &json!({ "cmd": "tree", "part": part, "fresh": code.is_none() }),
+            TREE_TIMEOUT,
+        )?;
         if code.is_none() {
             s.loaded = None;
         }
@@ -788,7 +856,9 @@ fn tree_export(code: Option<&Active>, part: &str) -> Result<Value> {
 /// nodes that draw differently from the static part's). Kept per build.
 fn tree_build_part(code: Option<&Active>) -> Result<Value> {
     match code {
-        Some(c) => OUTPUTS.or_else(format!("tree\0{}", load_key(c.code.trim(), c.skill.as_deref())), || tree_export(Some(c), "build")),
+        Some(c) => OUTPUTS.or_else(format!("tree\0{}", load_key(c.code.trim(), c.skill.as_deref())), || {
+            tree_export(Some(c), "build")
+        }),
         None => tree_export(None, "build"),
     }
 }
@@ -799,7 +869,10 @@ fn tree_static(version: &str, code: Option<&Active>) -> Result<Value> {
     TREE_STATIC.or_else(version.to_string(), || {
         let v = tree_export(code, "static")?;
         if v.get("version").and_then(Value::as_str) != Some(version) {
-            bail!("PoB exported tree {} for {version}", v.get("version").unwrap_or(&Value::Null));
+            bail!(
+                "PoB exported tree {} for {version}",
+                v.get("version").unwrap_or(&Value::Null)
+            );
         }
         Ok(v)
     })
@@ -813,7 +886,11 @@ pub fn tree(code: Option<&str>) -> Result<Value> {
     }
     let code = code_or_saved(code);
     let part = tree_build_part(code.as_ref())?;
-    let version = part.get("version").and_then(Value::as_str).unwrap_or_default().to_string();
+    let version = part
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     Ok(join_tree(&tree_static(&version, code.as_ref())?, part))
 }
 
@@ -826,7 +903,11 @@ pub fn tree_part(have: Option<&str>) -> Result<Value> {
     }
     let code = code_or_saved(None);
     let mut part = tree_build_part(code.as_ref())?;
-    let version = part.get("version").and_then(Value::as_str).unwrap_or_default().to_string();
+    let version = part
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     if have != Some(version.as_str()) {
         part["static"] = tree_static(&version, code.as_ref())?;
     }
@@ -836,13 +917,22 @@ pub fn tree_part(have: Option<&str>) -> Result<Value> {
 /// A per-build part put into its static part: the whole tree, as `tree.lua` exports it at once.
 fn join_tree(static_part: &Value, mut part: Value) -> Value {
     let overrides: HashMap<u64, Value> = match part.as_object_mut().and_then(|o| o.remove("overrides")) {
-        Some(Value::Array(a)) => a.into_iter().filter_map(|n| Some((n.get("id")?.as_u64()?, n))).collect(),
+        Some(Value::Array(a)) => a
+            .into_iter()
+            .filter_map(|n| Some((n.get("id")?.as_u64()?, n)))
+            .collect(),
         _ => HashMap::new(),
     };
     if let Some(o) = static_part.as_object() {
         for (k, v) in o {
             if k == "nodes" {
-                let nodes = v.as_array().into_iter().flatten().map(|n| n.get("id").and_then(Value::as_u64).and_then(|id| overrides.get(&id)).unwrap_or(n).clone());
+                let nodes = v.as_array().into_iter().flatten().map(|n| {
+                    n.get("id")
+                        .and_then(Value::as_u64)
+                        .and_then(|id| overrides.get(&id))
+                        .unwrap_or(n)
+                        .clone()
+                });
                 part["nodes"] = Value::Array(nodes.collect());
             } else {
                 part[k] = v.clone();
@@ -855,20 +945,25 @@ fn join_tree(static_part: &Value, mut part: Value) -> Value {
 /// The build's skill groups with PoB's DPS for each as the main skill (`tree.lua` "skills"), for the
 /// Tree tab's "DPS from" picker: the active build, or `code`. Local only.
 pub fn tree_skills(code: Option<&str>) -> Result<Value> {
-    let code = code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
-    OUTPUTS.or_else(format!("skills\0{}", load_key(code.code.trim(), code.skill.as_deref())), || {
-        with_slot(&TREE_SIDECAR, |s| {
-            s.load_active(&code)?;
-            let v = s.request(&json!({ "cmd": "skills" }), TREE_TIMEOUT)?;
-            Ok(v.get("skills").cloned().unwrap_or(Value::Null))
-        })
-    })
+    let code =
+        code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
+    OUTPUTS.or_else(
+        format!("skills\0{}", load_key(code.code.trim(), code.skill.as_deref())),
+        || {
+            with_slot(&TREE_SIDECAR, |s| {
+                s.load_active(&code)?;
+                let v = s.request(&json!({ "cmd": "skills" }), TREE_TIMEOUT)?;
+                Ok(v.get("skills").cloned().unwrap_or(Value::Null))
+            })
+        },
+    )
 }
 
 /// Runs the optimiser (`tree.lua` "optimise"; `req` = its fields) on the active build, or `code`.
 /// `on_progress` gets each progress line; `tree_stop` ends the run early with the best so far.
 pub fn optimise(req: &Value, code: Option<&str>, on_progress: &mut dyn FnMut(Value)) -> Result<Value> {
-    let code = code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
+    let code =
+        code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
     optimise_active(req, &code, on_progress)
 }
 
@@ -876,7 +971,14 @@ pub fn optimise(req: &Value, code: Option<&str>, on_progress: &mut dyn FnMut(Val
 /// Next points run): without it the code loads with PoB's main skill, or the strongest, and the run
 /// can optimise another skill than the first one did.
 pub fn optimise_as(req: &Value, code: &str, skill: Option<&str>, on_progress: &mut dyn FnMut(Value)) -> Result<Value> {
-    optimise_active(req, &Active { code: code.to_string(), skill: skill.map(str::to_string) }, on_progress)
+    optimise_active(
+        req,
+        &Active {
+            code: code.to_string(),
+            skill: skill.map(str::to_string),
+        },
+        on_progress,
+    )
 }
 
 fn optimise_active(req: &Value, code: &Active, on_progress: &mut dyn FnMut(Value)) -> Result<Value> {
@@ -889,7 +991,11 @@ fn optimise_active(req: &Value, code: &Active, on_progress: &mut dyn FnMut(Value
         // run without a time limit (Thorough): a batch waits for its slowest regrow, and with 6 workers
         // a 60 s run finds its first rework win at 54 s instead of 25 s and ends at 111 s
         let forced = std::env::var("WL_TREE_WORKERS").is_ok();
-        let n = if forced || body.get("max_seconds").is_none_or(Value::is_null) { tree_workers() } else { 0 };
+        let n = if forced || body.get("max_seconds").is_none_or(Value::is_null) {
+            tree_workers()
+        } else {
+            0
+        };
         let pool = (n > 0).then(|| Workers::start(n, code, &body, s.stdin.clone()));
         if pool.is_some() {
             body["workers"] = json!(n);
@@ -922,13 +1028,21 @@ fn optimise_active(req: &Value, code: &Active, on_progress: &mut dyn FnMut(Value
 /// Witchhunter tree at 115 points: best 1.120 at 185 s with 6 workers, where one process took
 /// ~1,000 s to 1.106; 3 workers 0.951 at 255 s.
 fn tree_workers() -> usize {
-    if let Some(n) = std::env::var("WL_TREE_WORKERS").ok().and_then(|v| v.parse::<usize>().ok()) {
+    if let Some(n) = std::env::var("WL_TREE_WORKERS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
         return n.min(16);
     }
     let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     let by_memory = std::fs::read_to_string("/proc/meminfo")
         .ok()
-        .and_then(|m| m.lines().find_map(|l| l.strip_prefix("MemAvailable:").and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())))
+        .and_then(|m| {
+            m.lines().find_map(|l| {
+                l.strip_prefix("MemAvailable:")
+                    .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+            })
+        })
         .map(|kb| (kb / 1024).saturating_sub(2048) / 600)
         .unwrap_or(2) as usize;
     6.min(cpus.saturating_sub(2)).min(by_memory)
@@ -969,9 +1083,22 @@ impl Workers {
         let (tx, rx) = mpsc::channel::<(Value, Value)>();
         let rx = Arc::new(Mutex::new(rx));
         let alive = Arc::new(std::sync::atomic::AtomicUsize::new(n));
-        let run_id = format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        let run_id = format!(
+            "{:x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
         for _ in 0..n {
-            let (rx, main, code, body, run_id, alive) = (rx.clone(), main.clone(), code.clone(), body.clone(), run_id.clone(), alive.clone());
+            let (rx, main, code, body, run_id, alive) = (
+                rx.clone(),
+                main.clone(),
+                code.clone(),
+                body.clone(),
+                run_id.clone(),
+                alive.clone(),
+            );
             std::thread::spawn(move || {
                 // started, the build loaded and the run's problem set up before the first job (the
                 // main run's first growth takes seconds; a cold first batch doubles the time to
@@ -983,7 +1110,10 @@ impl Workers {
                     b["warm"] = json!(true);
                     b["run_id"] = json!(run_id);
                     s.request(&b, REGROW_TIMEOUT)?;
-                    TREE_WORKER_STOPS.lock().unwrap_or_else(|e| e.into_inner()).push(s.stdin.clone());
+                    TREE_WORKER_STOPS
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(s.stdin.clone());
                     Ok(s)
                 });
                 // A worker whose sidecar failed (never started, crashed, timed out) stops taking jobs:
@@ -999,7 +1129,10 @@ impl Workers {
                         b["run_id"] = json!(run_id);
                         b["set"] = set;
                         let (reply, ok) = match s.request(&b, REGROW_TIMEOUT) {
-                            Ok(v) => (json!({ "cmd": "regrown", "id": id, "set": v.get("set").cloned().unwrap_or(Value::Null) }), true),
+                            Ok(v) => (
+                                json!({ "cmd": "regrown", "id": id, "set": v.get("set").cloned().unwrap_or(Value::Null) }),
+                                true,
+                            ),
                             Err(e) => (json!({ "cmd": "regrown", "id": id, "error": format!("{e:#}") }), false),
                         };
                         let mut w = main.lock().unwrap_or_else(|e| e.into_inner());
@@ -1013,7 +1146,11 @@ impl Workers {
                     let rx = rx.lock().unwrap_or_else(|e| e.into_inner());
                     let mut w = main.lock().unwrap_or_else(|e| e.into_inner());
                     while let Ok((id, _)) = rx.try_recv() {
-                        let _ = writeln!(w, "{}", json!({ "cmd": "regrown", "id": id, "error": "no workers left" }));
+                        let _ = writeln!(
+                            w,
+                            "{}",
+                            json!({ "cmd": "regrown", "id": id, "error": "no workers left" })
+                        );
                     }
                     let _ = w.flush();
                 }
@@ -1033,13 +1170,20 @@ impl Workers {
                 let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
                 let mut w = self.main.lock().unwrap_or_else(|e| e.into_inner());
                 while let Ok((id, _)) = rx.try_recv() {
-                    let _ = writeln!(w, "{}", json!({ "cmd": "regrown", "id": id, "error": "no workers left" }));
+                    let _ = writeln!(
+                        w,
+                        "{}",
+                        json!({ "cmd": "regrown", "id": id, "error": "no workers left" })
+                    );
                 }
                 let _ = w.flush();
             }
         };
         for t in task_list(line) {
-            let _ = self.tx.send((t.get("id").cloned().unwrap_or(Value::Null), t.get("set").cloned().unwrap_or(Value::Null)));
+            let _ = self.tx.send((
+                t.get("id").cloned().unwrap_or(Value::Null),
+                t.get("set").cloned().unwrap_or(Value::Null),
+            ));
         }
         drain();
     }
@@ -1048,7 +1192,11 @@ impl Workers {
     fn refuse(line: &str, main: &Arc<Mutex<ChildStdin>>) {
         let mut w = main.lock().unwrap_or_else(|e| e.into_inner());
         for t in task_list(line) {
-            let _ = writeln!(w, "{}", json!({ "cmd": "regrown", "id": t.get("id").cloned().unwrap_or(Value::Null), "error": "no workers" }));
+            let _ = writeln!(
+                w,
+                "{}",
+                json!({ "cmd": "regrown", "id": t.get("id").cloned().unwrap_or(Value::Null), "error": "no workers" })
+            );
         }
         let _ = w.flush();
     }
@@ -1064,7 +1212,8 @@ fn task_list(line: &str) -> Vec<Value> {
 /// The game's Build Planner JSON (`tree.lua` "planner") for `code` (e.g. an optimiser result's
 /// build code) or the active build; `req` = its fields (name, description, refund). Local only.
 pub fn planner(code: Option<&str>, req: &Value) -> Result<Value> {
-    let code = code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
+    let code =
+        code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
     let mut body = req.clone();
     body["cmd"] = json!("planner");
     with_slot(&TREE_SIDECAR, |s| {
@@ -1093,7 +1242,8 @@ pub fn tree_stop() {
 /// "Find best" weights for a slot (`findbest.lua`; `req` = its fields: slot, weights, resistances,
 /// attributes, corrupted, runes) on the active build, or `code`. Local only.
 pub fn find_best(req: &Value, code: Option<&str>) -> Result<Value> {
-    let code = code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
+    let code =
+        code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
     let mut body = req.clone();
     body["cmd"] = json!("find_best");
     with_sidecar(|s| {
@@ -1107,7 +1257,8 @@ pub fn find_best(req: &Value, code: Option<&str>) -> Result<Value> {
 /// (or replace one of the same family), the skill gem's next level and 20% quality. The active
 /// character's build with its DPS skill, or `code`. Local only.
 pub fn gems(code: Option<&str>, skill: Option<&str>) -> Result<Value> {
-    let mut a = code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
+    let mut a =
+        code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
     if code.is_some() {
         a.skill = skill.map(str::to_string);
     }
@@ -1134,7 +1285,9 @@ pub fn load_code(code: &str) -> Result<BuildSummary> {
 
 /// The same with a chosen DPS skill (a skill group's label; see `Sidecar::load_as`).
 pub fn load_code_as(code: &str, skill: Option<&str>) -> Result<BuildSummary> {
-    SUMMARIES.or_else(load_key(code.trim(), skill), || with_sidecar(|s| s.load_as(code, skill)))
+    SUMMARIES.or_else(load_key(code.trim(), skill), || {
+        with_sidecar(|s| s.load_as(code, skill))
+    })
 }
 
 /// A build's main-tree points and attribute-node choices (`tree.lua` "variant"): what a tree
@@ -1159,8 +1312,15 @@ pub fn apply_tree(base: &str, tree: &TreeVariant) -> Result<(String, Vec<u32>)> 
 fn apply_tree_now(base: &str, tree: &TreeVariant) -> Result<(String, Vec<u32>)> {
     with_sidecar(|s| {
         s.load(base)?;
-        let v = s.request(&json!({ "cmd": "apply", "nodes": tree.nodes, "attrs": tree.attrs }), TREE_TIMEOUT)?;
-        let code = v.get("code").and_then(Value::as_str).ok_or_else(|| anyhow!("PoB returned no build code"))?.to_string();
+        let v = s.request(
+            &json!({ "cmd": "apply", "nodes": tree.nodes, "attrs": tree.attrs }),
+            TREE_TIMEOUT,
+        )?;
+        let code = v
+            .get("code")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("PoB returned no build code"))?
+            .to_string();
         let dropped = serde_json::from_value(v.get("dropped").cloned().unwrap_or(json!([]))).unwrap_or_default();
         Ok((code, dropped))
     })
@@ -1245,7 +1405,10 @@ pub fn character_hash(code: &str) -> Option<String> {
             .or_else(|_| base64::engine::general_purpose::STANDARD.decode(&clean))
             .ok()?;
         let mut s = String::new();
-        flate2::read::ZlibDecoder::new(&raw[..]).take(8 << 20).read_to_string(&mut s).ok()?;
+        flate2::read::ZlibDecoder::new(&raw[..])
+            .take(8 << 20)
+            .read_to_string(&mut s)
+            .ok()?;
         s
     };
     let i = xml.find("lastCharacterHash=\"")? + "lastCharacterHash=\"".len();
@@ -1255,7 +1418,9 @@ pub fn character_hash(code: &str) -> Option<String> {
 
 /// `code` at another character level, skill gems re-levelled to it.
 pub fn set_level(code: &str, level: u32) -> Result<Built> {
-    LEVELLED.or_else(format!("{level}\0{}", code.trim()), || plan_command(Some(code), json!({ "cmd": "set_level", "level": level })))
+    LEVELLED.or_else(format!("{level}\0{}", code.trim()), || {
+        plan_command(Some(code), json!({ "cmd": "set_level", "level": level }))
+    })
 }
 
 /// `code` with an item in `slot` ("Ring 1", …), or the slot emptied (None).
@@ -1282,9 +1447,7 @@ pub fn archetypes() -> Result<Value> {
     if let Some(p) = setup_problem() {
         bail!(p);
     }
-    with_sidecar(|s| {
-        s.request(&json!({ "cmd": "archetypes" }), TREE_TIMEOUT)
-    })
+    with_sidecar(|s| s.request(&json!({ "cmd": "archetypes" }), TREE_TIMEOUT))
 }
 
 /// Main-tree points (allocMode 0, connected to the class start) and the option each attribute node
@@ -1298,9 +1461,14 @@ pub struct TreeVariant {
 }
 
 /// Lua's JSON writes an empty object as `[]`.
-fn attrs_map<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<std::collections::BTreeMap<String, String>, D::Error> {
+fn attrs_map<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<std::collections::BTreeMap<String, String>, D::Error> {
     match Value::deserialize(d)? {
-        Value::Object(m) => Ok(m.into_iter().filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string()))).collect()),
+        Value::Object(m) => Ok(m
+            .into_iter()
+            .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
+            .collect()),
         _ => Ok(Default::default()),
     }
 }
@@ -1308,17 +1476,31 @@ fn attrs_map<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<std:
 /// The active character's build, loaded (starts PoB on first call).
 pub fn status() -> Status {
     if let Some(p) = setup_problem() {
-        return Status { problem: Some(p), ..Default::default() };
+        return Status {
+            problem: Some(p),
+            ..Default::default()
+        };
     }
     use crate::characters::{Sidecar, Store, View};
     match Store::default_store().active(&Sidecar) {
-        Err(e) => Status { error: Some(format!("{e:#}")), ..Default::default() },
+        Err(e) => Status {
+            error: Some(format!("{e:#}")),
+            ..Default::default()
+        },
         Ok(None) => Status::default(),
         Ok(Some(c)) => {
             let character = Some(View::from(&c));
             match load_in_trade(c.code(), c.dps_skill()) {
-                Ok(b) => Status { build: Some(b), character, ..Default::default() },
-                Err(e) => Status { error: Some(format!("{e:#}")), character, ..Default::default() },
+                Ok(b) => Status {
+                    build: Some(b),
+                    character,
+                    ..Default::default()
+                },
+                Err(e) => Status {
+                    error: Some(format!("{e:#}")),
+                    character,
+                    ..Default::default()
+                },
             }
         }
     }
@@ -1327,8 +1509,12 @@ pub fn status() -> Status {
 /// Scores trade fetch items (`(listing id, item JSON)`) against the active build, or `code` if
 /// given (CLI).
 pub fn score(items: &[(String, Value)], code: Option<&str>) -> Result<Vec<ScoreResult>> {
-    let code = code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
-    let entries: Vec<Value> = items.iter().map(|(id, item)| json!({ "id": id, "item": item })).collect();
+    let code =
+        code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
+    let entries: Vec<Value> = items
+        .iter()
+        .map(|(id, item)| json!({ "id": id, "item": item }))
+        .collect();
     with_sidecar(|s| {
         s.load_active(&code)?;
         let v = s.request(&json!({ "cmd": "score", "items": entries }), SCORE_TIMEOUT)?;
@@ -1338,8 +1524,12 @@ pub fn score(items: &[(String, Value)], code: Option<&str>) -> Result<Vec<ScoreR
 
 /// Scores items given as the game's item text (`(id, text)`: copied items) against the active build.
 pub fn score_texts(items: &[(String, String)], code: Option<&str>) -> Result<Vec<ScoreResult>> {
-    let code = code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
-    let entries: Vec<Value> = items.iter().map(|(id, text)| json!({ "id": id, "text": text })).collect();
+    let code =
+        code_or_saved(code).ok_or_else(|| anyhow!("no build: paste a PoB build code on the Character tab first"))?;
+    let entries: Vec<Value> = items
+        .iter()
+        .map(|(id, text)| json!({ "id": id, "text": text }))
+        .collect();
     with_sidecar(|s| {
         s.load_active(&code)?;
         let v = s.request(&json!({ "cmd": "score", "items": entries }), SCORE_TIMEOUT)?;

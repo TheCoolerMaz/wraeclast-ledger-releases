@@ -22,7 +22,7 @@
 //! without the sidecar.
 
 use crate::pob::{self, BuildSummary, Built, ItemSource, TreeVariant};
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -44,7 +44,13 @@ pub struct Summary {
 
 impl From<&BuildSummary> for Summary {
     fn from(b: &BuildSummary) -> Self {
-        Summary { class: b.class.clone(), ascendancy: b.ascendancy.clone(), level: b.level, nodes: b.nodes, main_skill: b.main_skill.clone() }
+        Summary {
+            class: b.class.clone(),
+            ascendancy: b.ascendancy.clone(),
+            level: b.level,
+            nodes: b.nodes,
+            main_skill: b.main_skill.clone(),
+        }
     }
 }
 
@@ -137,7 +143,9 @@ fn current() -> String {
 impl Character {
     /// The active variant's build code (the base for [`CURRENT`] or a variant gone missing).
     pub fn code(&self) -> &str {
-        self.variant(&self.active).map(|v| v.code.as_str()).unwrap_or(&self.base)
+        self.variant(&self.active)
+            .map(|v| v.code.as_str())
+            .unwrap_or(&self.base)
     }
     pub fn variant(&self, id: &str) -> Option<&Variant> {
         self.variants.iter().find(|v| v.id == id)
@@ -147,7 +155,10 @@ impl Character {
     }
     /// The chosen DPS skill; else the Tree tab's legacy "DPS from" pick (kept in `tree`).
     pub fn dps_skill(&self) -> Option<&str> {
-        self.dps_skill.as_deref().or_else(|| self.tree.get("dpsSkill").and_then(Value::as_str)).filter(|s| !s.is_empty())
+        self.dps_skill
+            .as_deref()
+            .or_else(|| self.tree.get("dpsSkill").and_then(Value::as_str))
+            .filter(|s| !s.is_empty())
     }
     pub fn level(&self) -> Option<u32> {
         self.summary.as_ref().and_then(|s| s.level)
@@ -212,7 +223,17 @@ impl From<&Character> for View {
             template: c.template.clone(),
             own_slots: c.slots.keys().cloned().collect(),
             notes: c.notes.clone(),
-            variants: c.variants.iter().map(|v| VariantView { id: v.id.clone(), name: v.name.clone(), nodes: v.tree.nodes.len(), dropped: v.dropped.clone(), level: v.level }).collect(),
+            variants: c
+                .variants
+                .iter()
+                .map(|v| VariantView {
+                    id: v.id.clone(),
+                    name: v.name.clone(),
+                    nodes: v.tree.nodes.len(),
+                    dropped: v.dropped.clone(),
+                    level: v.level,
+                })
+                .collect(),
             active: c.active.clone(),
             tree: c.tree.clone(),
             dps_skill: c.dps_skill().map(str::to_string),
@@ -238,7 +259,9 @@ pub fn key(c: &Character) -> String {
 
 /// FNV-1a 64: stable across builds (std's hasher isn't), so stored keys stay comparable.
 fn fnv1a(b: &[u8]) -> u64 {
-    b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| (h ^ x as u64).wrapping_mul(0x0000_0100_0000_01b3))
+    b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| {
+        (h ^ x as u64).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// PoB work the store needs.
@@ -284,13 +307,24 @@ fn now() -> u64 {
 fn new_id() -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    format!("{:x}{:04x}", t as u64 & 0xffff_ffff_ffff, N.fetch_add(1, Ordering::Relaxed) & 0xffff)
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!(
+        "{:x}{:04x}",
+        t as u64 & 0xffff_ffff_ffff,
+        N.fetch_add(1, Ordering::Relaxed) & 0xffff
+    )
 }
 
 /// "<Ascendancy or class> <level>".
 pub fn default_name(s: &Summary) -> String {
-    let who = s.ascendancy.clone().or_else(|| s.class.clone()).unwrap_or_else(|| "Character".into());
+    let who = s
+        .ascendancy
+        .clone()
+        .or_else(|| s.class.clone())
+        .unwrap_or_else(|| "Character".into());
     match s.level {
         Some(l) => format!("{who} {l}"),
         None => who,
@@ -300,7 +334,10 @@ pub fn default_name(s: &Summary) -> String {
 /// A name the app gave a real character: the legacy import's, or class / ascendancy and level (from
 /// its old or new build, since the level moves).
 fn is_made_up_name(c: &Character, next: &Summary) -> bool {
-    c.kind == "real" && (c.name == "Imported build" || c.summary.as_ref().is_some_and(|s| c.name == default_name(s)) || c.name == default_name(next))
+    c.kind == "real"
+        && (c.name == "Imported build"
+            || c.summary.as_ref().is_some_and(|s| c.name == default_name(s))
+            || c.name == default_name(next))
 }
 
 fn clean_name(name: &str) -> Result<String> {
@@ -324,7 +361,10 @@ impl Store {
     /// `<data dir>/characters`, importing `<data dir>/pob/build.txt` on first use.
     pub fn default_store() -> Store {
         let data = crate::data_dir("");
-        Store { dir: data.join("characters"), legacy_file: pob::dir().join("build.txt") }
+        Store {
+            dir: data.join("characters"),
+            legacy_file: pob::dir().join("build.txt"),
+        }
     }
 
     fn file(&self, id: &str) -> Result<PathBuf> {
@@ -347,7 +387,10 @@ impl Store {
             return Ok(());
         }
         std::fs::create_dir_all(&self.dir).with_context(|| format!("creating {}", self.dir.display()))?;
-        let code = std::fs::read_to_string(&self.legacy_file).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let code = std::fs::read_to_string(&self.legacy_file)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         if let Some(code) = code {
             let summary = pob.load(&code).ok().map(|b| Summary::from(&b));
             let c = Character {
@@ -418,15 +461,21 @@ impl Store {
     }
 
     fn active_unlocked(&self) -> Option<Character> {
-        let id = std::fs::read_to_string(self.active_file()).ok().map(|s| s.trim().to_string());
-        id.and_then(|id| self.get(&id).ok()).or_else(|| self.all().into_iter().next())
+        let id = std::fs::read_to_string(self.active_file())
+            .ok()
+            .map(|s| s.trim().to_string());
+        id.and_then(|id| self.get(&id).ok())
+            .or_else(|| self.all().into_iter().next())
     }
 
     pub fn list(&self, pob: &dyn Pob) -> Result<List> {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         self.ensure(pob)?;
         let active = self.active_unlocked().map(|c| c.id);
-        Ok(List { active, characters: self.all().iter().map(View::from).collect() })
+        Ok(List {
+            active,
+            characters: self.all().iter().map(View::from).collect(),
+        })
     }
 
     /// A pasted build as a new character (made active).
@@ -507,11 +556,23 @@ impl Store {
         let mut out = vec![];
         for v in &c.variants {
             if v.level.is_some_and(|l| Some(l) != c.level()) {
-                out.push(TreeCheck { id: v.id.clone(), name: v.name.clone(), nodes: v.tree.nodes.len(), dropped: 0, at_level: true });
+                out.push(TreeCheck {
+                    id: v.id.clone(),
+                    name: v.name.clone(),
+                    nodes: v.tree.nodes.len(),
+                    dropped: 0,
+                    at_level: true,
+                });
                 continue;
             }
             let (_, dropped) = pob.apply(code, &v.tree)?;
-            out.push(TreeCheck { id: v.id.clone(), name: v.name.clone(), nodes: v.tree.nodes.len(), dropped: dropped.len(), at_level: false });
+            out.push(TreeCheck {
+                id: v.id.clone(),
+                name: v.name.clone(),
+                nodes: v.tree.nodes.len(),
+                dropped: dropped.len(),
+                at_level: false,
+            });
         }
         Ok(out)
     }
@@ -541,7 +602,9 @@ impl Store {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
         }
-        let active = std::fs::read_to_string(self.active_file()).ok().map(|s| s.trim().to_string());
+        let active = std::fs::read_to_string(self.active_file())
+            .ok()
+            .map(|s| s.trim().to_string());
         if active.as_deref() == Some(id) {
             let next = self.all().into_iter().next().map(|c| c.id);
             self.set_active_id(next.as_deref())?;
@@ -589,7 +652,14 @@ impl Store {
             if c.base != base {
                 bail!("the character changed meanwhile: try again");
             }
-            c.variants.push(Variant { id: new_id(), name, tree, code: vcode, dropped, level });
+            c.variants.push(Variant {
+                id: new_id(),
+                name,
+                tree,
+                code: vcode,
+                dropped,
+                level,
+            });
             c.updated = now();
             Ok(())
         })
@@ -598,7 +668,11 @@ impl Store {
     pub fn rename_variant(&self, id: &str, vid: &str, name: &str) -> Result<View> {
         let name = clean_name(name)?;
         self.modify(id, |c| {
-            let v = c.variants.iter_mut().find(|v| v.id == vid).ok_or_else(|| anyhow!("no such variant"))?;
+            let v = c
+                .variants
+                .iter_mut()
+                .find(|v| v.id == vid)
+                .ok_or_else(|| anyhow!("no such variant"))?;
             v.name = name;
             c.updated = now();
             Ok(())
@@ -623,7 +697,10 @@ impl Store {
         let base = self.get(id)?.base;
         let (nb, dropped) = pob.apply(&base, &tree)?;
         if !dropped.is_empty() {
-            bail!("{} of the tree's nodes don't connect on this build; nothing changed", dropped.len());
+            bail!(
+                "{} of the tree's nodes don't connect on this build; nothing changed",
+                dropped.len()
+            );
         }
         let summary = pob.load(&nb).ok().map(|b| Summary::from(&b));
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -720,7 +797,9 @@ impl Store {
         let notes = std::mem::take(&mut b.notes);
         for (slot, text) in &c.slots {
             let item = (!text.is_empty()).then(|| ItemSource::Text(text.clone()));
-            b = pob.equip(&b.code, slot, item.as_ref()).with_context(|| format!("putting your {slot} back"))?;
+            b = pob
+                .equip(&b.code, slot, item.as_ref())
+                .with_context(|| format!("putting your {slot} back"))?;
         }
         b.notes = notes;
         Ok(b)
@@ -740,7 +819,11 @@ impl Store {
             Some(spec) => {
                 let b = Self::template_build(pob, &c0, spec, level)?;
                 let tree = pob.variant_of(&c0.base)?;
-                let code = if tree.nodes.is_empty() { b.code } else { pob.apply(&b.code, &tree)?.0 };
+                let code = if tree.nodes.is_empty() {
+                    b.code
+                } else {
+                    pob.apply(&b.code, &tree)?.0
+                };
                 (code, b.notes)
             }
         };
@@ -773,7 +856,14 @@ impl Store {
             bail!("the character changed meanwhile: try again");
         }
         if c.template.is_some() {
-            c.slots.insert(slot.to_string(), if item.is_some() { b.text.clone().unwrap_or_default() } else { String::new() });
+            c.slots.insert(
+                slot.to_string(),
+                if item.is_some() {
+                    b.text.clone().unwrap_or_default()
+                } else {
+                    String::new()
+                },
+            );
         }
         c.base = b.code;
         c.summary = Some(Summary::from(&b.build));
@@ -786,7 +876,9 @@ impl Store {
     /// A template plan's slot back to the template's item.
     pub fn reset_slot(&self, pob: &dyn Pob, id: &str, slot: &str) -> Result<View> {
         let c0 = self.get(id)?;
-        let (Some(spec), Some(level)) = (c0.template.clone(), c0.level()) else { bail!("only template plans have template items") };
+        let (Some(spec), Some(level)) = (c0.template.clone(), c0.level()) else {
+            bail!("only template plans have template items")
+        };
         if !c0.slots.contains_key(slot) {
             return Ok(View::from(&c0));
         }
@@ -794,7 +886,11 @@ impl Store {
         c1.slots.remove(slot);
         let b = Self::template_build(pob, &c1, &spec, level)?;
         let tree = pob.variant_of(&c0.base)?;
-        let base = if tree.nodes.is_empty() { b.code } else { pob.apply(&b.code, &tree)?.0 };
+        let base = if tree.nodes.is_empty() {
+            b.code
+        } else {
+            pob.apply(&b.code, &tree)?.0
+        };
         let summary = pob.load(&base)?;
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut c = self.get(id)?;
@@ -858,7 +954,10 @@ fn check_level(c: &Character, level: u32) -> Result<()> {
     if !c.is_plan() {
         if let Some(own) = c.level() {
             if level <= own {
-                bail!("{} is level {own} already: a tree for another level is for a level still to come", c.name);
+                bail!(
+                    "{} is level {own} already: a tree for another level is for a level still to come",
+                    c.name
+                );
             }
         }
     }
@@ -878,8 +977,16 @@ impl Store {
     /// Now and the variants: their levels and codes (for their stats).
     pub fn stops(&self, id: &str) -> Result<Vec<Stop>> {
         let c = self.get(id)?;
-        let mut out = vec![Stop { id: CURRENT.into(), level: c.level(), code: c.base.clone() }];
-        out.extend(c.variants.iter().map(|v| Stop { id: v.id.clone(), level: v.level, code: v.code.clone() }));
+        let mut out = vec![Stop {
+            id: CURRENT.into(),
+            level: c.level(),
+            code: c.base.clone(),
+        }];
+        out.extend(c.variants.iter().map(|v| Stop {
+            id: v.id.clone(),
+            level: v.level,
+            code: v.code.clone(),
+        }));
         Ok(out)
     }
 
@@ -889,8 +996,14 @@ impl Store {
         let c = self.get(id)?;
         let active = c.variant(&c.active);
         let now = pob.variant_of(&c.base)?.nodes;
-        let kept: std::collections::BTreeSet<u32> = active.map(|v| v.tree.nodes.iter().copied().collect()).unwrap_or_else(|| now.iter().copied().collect());
-        Ok(Send { code: c.code().to_string(), tree: active.map_or_else(|| "Current".to_string(), |v| v.name.clone()), refund: now.into_iter().filter(|n| !kept.contains(n)).collect() })
+        let kept: std::collections::BTreeSet<u32> = active
+            .map(|v| v.tree.nodes.iter().copied().collect())
+            .unwrap_or_else(|| now.iter().copied().collect());
+        Ok(Send {
+            code: c.code().to_string(),
+            tree: active.map_or_else(|| "Current".to_string(), |v| v.name.clone()),
+            refund: now.into_iter().filter(|n| !kept.contains(n)).collect(),
+        })
     }
 }
 
@@ -924,7 +1037,11 @@ fn reapply(pob: &dyn Pob, c: &mut Character) -> Result<()> {
 
 /// The active character's build and its chosen DPS skill.
 pub fn active_build() -> Option<(String, Option<String>)> {
-    Store::default_store().active(&Sidecar).ok().flatten().map(|c| (c.code().to_string(), c.dps_skill().map(str::to_string)))
+    Store::default_store()
+        .active(&Sidecar)
+        .ok()
+        .flatten()
+        .map(|c| (c.code().to_string(), c.dps_skill().map(str::to_string)))
 }
 
 /// Per tree of a character (its own and each saved one): its level and the build's stats as PoB counts
@@ -942,5 +1059,9 @@ pub fn stop_stats(s: &Store, id: &str) -> Result<Vec<serde_json::Value>> {
 
 /// The active character's chosen DPS skill.
 pub fn active_dps_skill() -> Option<String> {
-    Store::default_store().active(&Sidecar).ok().flatten().and_then(|c| c.dps_skill().map(str::to_string))
+    Store::default_store()
+        .active(&Sidecar)
+        .ok()
+        .flatten()
+        .and_then(|c| c.dps_skill().map(str::to_string))
 }

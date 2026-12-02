@@ -76,7 +76,10 @@ pub fn coe_status() -> Status {
         .ok()
         .and_then(|m| m.modified().ok())
         .map(|m| SystemTime::now().duration_since(m).unwrap_or_default());
-    let meta: Meta = std::fs::read_to_string(meta_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let meta: Meta = std::fs::read_to_string(meta_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     Status {
         present: age.is_some(),
         age_days: age.map(|a| a.as_secs_f64() / 86_400.0),
@@ -114,7 +117,11 @@ pub async fn coe_refresh() -> Result<Status> {
     let resp = http.get(URL).send().await.context("Craft of Exile request failed")?;
     let code = resp.status();
     anyhow::ensure!(code.is_success(), "Craft of Exile answered HTTP {code}");
-    let last_modified = resp.headers().get("last-modified").and_then(|v| v.to_str().ok()).map(str::to_string);
+    let last_modified = resp
+        .headers()
+        .get("last-modified")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
     let body = resp.text().await?;
     save(&body, Meta { last_modified })?;
     Ok(coe_status())
@@ -310,7 +317,14 @@ pub fn item_class(base: &str) -> &'static str {
 
 const LORDS: &[&str] = &["Amanamu", "Kurgal", "Ulaman"];
 /// Essences that remove a random mod from a rare before adding theirs (besides Perfect ones).
-const REMOVING_ESSENCES: &[&str] = &["Essence of Hysteria", "Essence of Delirium", "Essence of Horror", "Essence of Insanity", "Essence of the Abyss", "Essence of the Breach"];
+const REMOVING_ESSENCES: &[&str] = &[
+    "Essence of Hysteria",
+    "Essence of Delirium",
+    "Essence of Horror",
+    "Essence of Insanity",
+    "Essence of the Abyss",
+    "Essence of the Breach",
+];
 
 fn s(v: &Value) -> String {
     match v {
@@ -334,7 +348,11 @@ fn inner(v: &Value) -> Value {
     }
 }
 fn seq<'a>(j: &'a Value, k: &str) -> &'a [Value] {
-    j.get(k).and_then(|t| t.get("seq")).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+    j.get(k)
+        .and_then(|t| t.get("seq"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
 }
 
 #[derive(Deserialize)]
@@ -358,18 +376,38 @@ use crate::trade::types::strip_markup;
 
 pub fn parse(json: &str) -> Result<Parsed> {
     let j: Value = serde_json::from_str(json).context("crafting data is not JSON")?;
-    for k in ["bitems", "bases", "bgroups", "modifiers", "tiers", "basemods", "mtypes", "essences"] {
+    for k in [
+        "bitems",
+        "bases",
+        "bgroups",
+        "modifiers",
+        "tiers",
+        "basemods",
+        "mtypes",
+        "essences",
+    ] {
         anyhow::ensure!(j.get(k).is_some(), "crafting data lacks `{k}`");
     }
-    let mtypes: HashMap<String, String> = seq(&j, "mtypes").iter().map(|t| (s(&t["id_mtype"]), s(&t["name_mtype"]))).collect();
+    let mtypes: HashMap<String, String> = seq(&j, "mtypes")
+        .iter()
+        .map(|t| (s(&t["id_mtype"]), s(&t["name_mtype"])))
+        .collect();
     let mut mods: HashMap<String, ModInfo> = HashMap::new();
     for m in seq(&j, "modifiers") {
-        let tags: Vec<String> = s(&m["mtypes"]).split('|').filter(|x| !x.is_empty()).filter_map(|x| mtypes.get(x).cloned()).collect();
+        let tags: Vec<String> = s(&m["mtypes"])
+            .split('|')
+            .filter(|x| !x.is_empty())
+            .filter_map(|x| mtypes.get(x).cloned())
+            .collect();
         let families = match inner(&m["modgroups"]) {
             Value::Array(a) => a.iter().map(s).filter(|x| !x.is_empty()).collect(),
             _ => vec![],
         };
-        let families = if families.is_empty() { vec![s(&m["modgroup"])].into_iter().filter(|x| !x.is_empty()).collect() } else { families };
+        let families = if families.is_empty() {
+            vec![s(&m["modgroup"])].into_iter().filter(|x| !x.is_empty()).collect()
+        } else {
+            families
+        };
         let lord = tags.iter().find(|t| LORDS.contains(&t.as_str())).cloned();
         mods.insert(
             s(&m["id_modifier"]),
@@ -407,7 +445,9 @@ pub fn parse(json: &str) -> Result<Parsed> {
                         .iter()
                         // A plain number is a fixed value ("+1 to Level of all Spell Skills").
                         .filter_map(|r| match r {
-                            Value::Array(r) => Some([r.first().map(num).unwrap_or(0.0), r.get(1).map(num).unwrap_or(0.0)]),
+                            Value::Array(r) => {
+                                Some([r.first().map(num).unwrap_or(0.0), r.get(1).map(num).unwrap_or(0.0)])
+                            }
                             Value::Number(_) | Value::String(_) => Some([num(r), num(r)]),
                             _ => None,
                         })
@@ -427,8 +467,10 @@ pub fn parse(json: &str) -> Result<Parsed> {
         out
     };
 
-    let group_names: HashMap<String, (String, u32)> =
-        seq(&j, "bgroups").iter().map(|g| (s(&g["id_bgroup"]), (s(&g["name_bgroup"]), num(&g["max_affix"]) as u32))).collect();
+    let group_names: HashMap<String, (String, u32)> = seq(&j, "bgroups")
+        .iter()
+        .map(|g| (s(&g["id_bgroup"]), (s(&g["name_bgroup"]), num(&g["max_affix"]) as u32)))
+        .collect();
     let bitems = seq(&j, "bitems");
     let base_items: HashMap<String, Vec<BaseItem>> = {
         let mut m: HashMap<String, Vec<BaseItem>> = HashMap::new();
@@ -462,13 +504,21 @@ pub fn parse(json: &str) -> Result<Parsed> {
     for b in seq(&j, "bases") {
         let id = s(&b["id_base"]);
         let name = s(&b["name_base"]);
-        let Some((gname, max_affix)) = group_names.get(&s(&b["id_bgroup"])).cloned() else { continue };
+        let Some((gname, max_affix)) = group_names.get(&s(&b["id_bgroup"])).cloned() else {
+            continue;
+        };
         let items = base_items.get(&id).cloned().unwrap_or_default();
         let ids = basemods.get(&id).cloned().unwrap_or_default();
         if items.is_empty() || ids.is_empty() {
             continue;
         }
-        let base = Base { id: id.clone(), item_class: item_class(&name).to_string(), name, max_affix, items };
+        let base = Base {
+            id: id.clone(),
+            item_class: item_class(&name).to_string(),
+            name,
+            max_affix,
+            items,
+        };
         let (mut normal, mut desecrated, mut corrupted) = (vec![], vec![], vec![]);
         for mid in &ids {
             let Some(info) = mods.get(mid) else { continue };
@@ -488,24 +538,58 @@ pub fn parse(json: &str) -> Result<Parsed> {
             if !ename.contains("Essence") && !alloy {
                 continue;
             }
-            let Value::Object(per_base) = inner(&e["tiers"]) else { continue };
-            let Some(Value::Array(opts)) = per_base.get(&id) else { continue };
-            let removes = alloy || ename.starts_with("Perfect ") || s(&e["corrupt"]) == "1" || REMOVING_ESSENCES.contains(&ename.as_str());
+            let Value::Object(per_base) = inner(&e["tiers"]) else {
+                continue;
+            };
+            let Some(Value::Array(opts)) = per_base.get(&id) else {
+                continue;
+            };
+            let removes = alloy
+                || ename.starts_with("Perfect ")
+                || s(&e["corrupt"]) == "1"
+                || REMOVING_ESSENCES.contains(&ename.as_str());
             for o in opts.iter().filter_map(Value::as_array).flatten() {
                 let mid = s(&o["mod"]);
                 let lvl = num(&o["ilvl"]) as u32;
                 let ts = tiers_of(&mid, &id);
                 // The essence's tier is the one at its level (else the nearest below).
-                if let Some(t) = ts.iter().find(|t| t.level == lvl).or_else(|| ts.iter().find(|t| t.level <= lvl)).or(ts.last()) {
-                    essences.push(EssenceMod { essence: ename.clone(), removes, alloy, m: t.clone() });
+                if let Some(t) = ts
+                    .iter()
+                    .find(|t| t.level == lvl)
+                    .or_else(|| ts.iter().find(|t| t.level <= lvl))
+                    .or(ts.last())
+                {
+                    essences.push(EssenceMod {
+                        essence: ename.clone(),
+                        removes,
+                        alloy,
+                        m: t.clone(),
+                    });
                 }
             }
         }
         match groups.iter_mut().find(|g| g.name == gname) {
             Some(g) => g.bases.push(base.clone()),
-            None => groups.push(BaseGroup { name: gname, bases: vec![base.clone()] }),
+            None => groups.push(BaseGroup {
+                name: gname,
+                bases: vec![base.clone()],
+            }),
         }
-        pools.insert(id, Pool { base, mods: normal, essences, desecrated, corrupted, upgrades: vec![], liquids: vec![], otherworldly: vec![], anoints: vec![], group: String::new() });
+        pools.insert(
+            id,
+            Pool {
+                base,
+                mods: normal,
+                essences,
+                desecrated,
+                corrupted,
+                upgrades: vec![],
+                liquids: vec![],
+                otherworldly: vec![],
+                anoints: vec![],
+                group: String::new(),
+            },
+        );
     }
     for g in &mut groups {
         g.bases.sort_by(|a, b| a.name.cmp(&b.name));
@@ -513,10 +597,22 @@ pub fn parse(json: &str) -> Result<Parsed> {
     groups.sort_by(|a, b| a.name.cmp(&b.name));
     anyhow::ensure!(!pools.is_empty(), "crafting data has no craftable bases");
     let ids = Ids {
-        bitems: bitems.iter().map(|b| (s(&b["id_bitem"]), (s(&b["id_base"]), s(&b["name_bitem"])))).collect(),
-        essences: essence_rows.iter().map(|e| (s(&e["id_essence"]), s(&e["name_essence"]))).collect(),
-        catalysts: seq(&j, "catalysts").iter().map(|c| (s(&c["id_catalyst"]), s(&c["name_catalyst"]))).collect(),
-        mods: mods.iter().map(|(k, m)| (k.clone(), (m.text.clone(), m.affix.clone()))).collect(),
+        bitems: bitems
+            .iter()
+            .map(|b| (s(&b["id_bitem"]), (s(&b["id_base"]), s(&b["name_bitem"]))))
+            .collect(),
+        essences: essence_rows
+            .iter()
+            .map(|e| (s(&e["id_essence"]), s(&e["name_essence"])))
+            .collect(),
+        catalysts: seq(&j, "catalysts")
+            .iter()
+            .map(|c| (s(&c["id_catalyst"]), s(&c["name_catalyst"])))
+            .collect(),
+        mods: mods
+            .iter()
+            .map(|(k, m)| (k.clone(), (m.text.clone(), m.affix.clone())))
+            .collect(),
     };
     Ok(Parsed { groups, pools, ids })
 }

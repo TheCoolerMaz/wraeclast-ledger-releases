@@ -40,8 +40,12 @@ impl Service {
     /// What the service asks for, or what we hold ourselves to where it states nothing.
     pub fn pace(self) -> &'static str {
         match self {
-            Service::Trade => "on a click only; the server's limits (per rule below), refused rather than queued, 429 honoured",
-            Service::Exchange => "public, CDN-cached pages; sync every 10 min when an hour is due, 250 ms apart; a 429 / 5xx waits Retry-After and tries again, at most 5 times",
+            Service::Trade => {
+                "on a click only; the server's limits (per rule below), refused rather than queued, 429 honoured"
+            }
+            Service::Exchange => {
+                "public, CDN-cached pages; sync every 10 min when an hour is due, 250 ms apart; a 429 / 5xx waits Retry-After and tries again, at most 5 times"
+            }
             Service::Account => "on a click only; ≥ 1 s apart, 429 honoured",
         }
     }
@@ -89,7 +93,11 @@ fn record_at(s: Service, status: Option<u16>, now: Instant, wall: SystemTime) {
     let mut l = logs().lock().unwrap_or_else(|e| e.into_inner());
     let g = &mut l[idx(s)];
     g.times.push_back(now);
-    while g.times.len() > KEEP || g.times.front().is_some_and(|&t| now.saturating_duration_since(t) > KEEP_FOR) {
+    while g.times.len() > KEEP
+        || g.times
+            .front()
+            .is_some_and(|&t| now.saturating_duration_since(t) > KEEP_FOR)
+    {
         g.times.pop_front();
     }
     g.total += 1;
@@ -134,7 +142,13 @@ fn snapshot_at(now: Instant) -> Vec<ServiceView> {
         .iter()
         .map(|&s| {
             let g = &l[idx(s)];
-            let within = |d: u64| g.times.iter().rev().take_while(|&&t| now.saturating_duration_since(t) <= Duration::from_secs(d)).count();
+            let within = |d: u64| {
+                g.times
+                    .iter()
+                    .rev()
+                    .take_while(|&&t| now.saturating_duration_since(t) <= Duration::from_secs(d))
+                    .count()
+            };
             ServiceView {
                 service: s,
                 label: s.label(),
@@ -146,7 +160,10 @@ fn snapshot_at(now: Instant) -> Vec<ServiceView> {
                 last_hour: within(3600),
                 errors: g.errors,
                 throttled: g.throttled,
-                last_at: g.last_at.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64),
+                last_at: g
+                    .last_at
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64),
                 last_status: g.last_status.clone(),
             }
         })

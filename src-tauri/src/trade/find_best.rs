@@ -188,8 +188,12 @@ pub fn ticked(find: &Find) -> usize {
 
 /// The item's weighted sum on the ticked weights (as sent: rounded) from its price-check rows.
 pub fn current_sum(find: &Find, rows: &[StatRow]) -> CurrentSum {
-    let sent: std::collections::HashMap<&str, f64> =
-        find.mods.iter().take(ticked(find)).map(|m| (m.id.as_str(), round_sig(m.weight, 4))).collect();
+    let sent: std::collections::HashMap<&str, f64> = find
+        .mods
+        .iter()
+        .take(ticked(find))
+        .map(|m| (m.id.as_str(), round_sig(m.weight, 4)))
+        .collect();
     let mut c = CurrentSum::default();
     for r in rows.iter().filter(|r| r.kind != "pseudo") {
         c.lines += 1;
@@ -214,7 +218,11 @@ pub fn current_sum(find: &Find, rows: &[StatRow]) -> CurrentSum {
 /// scores on the search's scale (its weighted sum, else PoB's worth).
 pub fn state(find: &Find, req: &Request, base: f64) -> (FilterState, usize, f64) {
     let mut s = FilterState::default();
-    let on = |option: &str| FilterValue { enabled: true, option: Some(option.into()), ..Default::default() };
+    let on = |option: &str| FilterValue {
+        enabled: true,
+        option: Some(option.into()),
+        ..Default::default()
+    };
     s.set("type_filters", "category", on(&find.category));
     s.set("type_filters", "rarity", on("nonunique"));
     s.set("misc_filters", "mirrored", on("false"));
@@ -222,7 +230,12 @@ pub fn state(find: &Find, req: &Request, base: f64) -> (FilterState, usize, f64)
         s.set(
             "req_filters",
             "lvl",
-            FilterValue { enabled: true, max: Some(l), note: Some(format!("your character's level ({l})")), ..Default::default() },
+            FilterValue {
+                enabled: true,
+                max: Some(l),
+                note: Some(format!("your character's level ({l})")),
+                ..Default::default()
+            },
         );
     }
     let ticked = ticked(find);
@@ -275,7 +288,11 @@ pub fn state(find: &Find, req: &Request, base: f64) -> (FilterState, usize, f64)
                 .floors
                 .iter()
                 .map(|f| StatRow {
-                    line: if f.stat.ends_with("Resist") { format!("+#% total to {}", f.label) } else { format!("+# total to {}", f.label) },
+                    line: if f.stat.ends_with("Resist") {
+                        format!("+#% total to {}", f.label)
+                    } else {
+                        format!("+# total to {}", f.label)
+                    },
                     kind: "pseudo".into(),
                     group: "pseudo".into(),
                     ids: vec![f.id.clone()],
@@ -293,7 +310,11 @@ pub fn state(find: &Find, req: &Request, base: f64) -> (FilterState, usize, f64)
 }
 
 fn fmt(v: f64) -> String {
-    if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v}") }
+    if v.fract() == 0.0 {
+        format!("{v:.0}")
+    } else {
+        format!("{v}")
+    }
 }
 
 /// Runs the sidecar and builds the state (the active build, or `code`).
@@ -314,11 +335,35 @@ pub fn find_best(req: &Request, code: Option<&str>) -> anyhow::Result<Out> {
         None => (None, None),
         Some(text) => match super::price_check(text) {
             // The item's own lines once: a weighted group (skill-level totals) holds copies of them.
-            Ok(pc) => (Some(current_sum(&find, &pc.state.stats.iter().filter(|g| g.kind != StatGroupType::Weight).flat_map(|g| g.rows.iter()).cloned().collect::<Vec<_>>())), None),
-            Err(e) => (None, Some(format!("{e:#}; the minimum is Path of Building's worth of the item instead"))),
+            Ok(pc) => (
+                Some(current_sum(
+                    &find,
+                    &pc.state
+                        .stats
+                        .iter()
+                        .filter(|g| g.kind != StatGroupType::Weight)
+                        .flat_map(|g| g.rows.iter())
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                )),
+                None,
+            ),
+            Err(e) => (
+                None,
+                Some(format!(
+                    "{e:#}; the minimum is Path of Building's worth of the item instead"
+                )),
+            ),
         },
     };
     let base = current.as_ref().map(|c| c.sum).unwrap_or(find.current);
     let (state, ticked, min) = state(&find, req, base);
-    Ok(Out { find, state, ticked, min, current_sum: current, current_note })
+    Ok(Out {
+        find,
+        state,
+        ticked,
+        min,
+        current_sum: current,
+        current_note,
+    })
 }

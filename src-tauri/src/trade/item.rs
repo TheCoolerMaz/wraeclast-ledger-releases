@@ -170,7 +170,15 @@ impl ParsedItem {
     pub fn is_armour(&self) -> bool {
         matches!(
             self.category.as_deref(),
-            Some("armour.chest" | "armour.boots" | "armour.gloves" | "armour.helmet" | "armour.shield" | "armour.buckler" | "armour.focus")
+            Some(
+                "armour.chest"
+                    | "armour.boots"
+                    | "armour.gloves"
+                    | "armour.helmet"
+                    | "armour.shield"
+                    | "armour.buckler"
+                    | "armour.focus"
+            )
         )
     }
     pub fn is_gem(&self) -> bool {
@@ -240,7 +248,9 @@ const UNSCALABLE: &str = " — Unscalable Value";
 const GRANTS_SKILL: &str = "Grants Skill: ";
 
 fn strip_suffix_section(line: &str) -> Option<(&str, Section)> {
-    SUFFIXES.iter().find_map(|(suf, s)| line.strip_suffix(suf).map(|t| (t, *s)))
+    SUFFIXES
+        .iter()
+        .find_map(|(suf, s)| line.strip_suffix(suf).map(|t| (t, *s)))
 }
 
 /// Splits item text into sections (EE `itemTextToSections`). Trailing whitespace and CRLF are
@@ -265,7 +275,11 @@ pub fn looks_like_item(text: &str) -> bool {
 }
 
 fn num_prefix(s: &str) -> Option<f64> {
-    let t: String = s.trim_start().chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',' || *c == '+' || *c == '-').collect();
+    let t: String = s
+        .trim_start()
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',' || *c == '+' || *c == '-')
+        .collect();
     let t = t.replace(',', "");
     let t = t.trim_start_matches('+');
     t.parse().ok()
@@ -322,8 +336,15 @@ fn parse_header(line: &str) -> (ModHeader, Option<Section>) {
             None => (head.trim().to_string(), ""),
         },
     };
-    let name = rest.strip_prefix('"').and_then(|r| r.split_once('"')).map(|(n, _)| n.to_string()).filter(|n| !n.is_empty());
-    let tier = rest.find("(Tier: ").and_then(|i| num_prefix(&rest[i + 7..])).map(|v| v as u32);
+    let name = rest
+        .strip_prefix('"')
+        .and_then(|r| r.split_once('"'))
+        .map(|(n, _)| n.to_string())
+        .filter(|n| !n.is_empty());
+    let tier = rest
+        .find("(Tier: ")
+        .and_then(|i| num_prefix(&rest[i + 7..]))
+        .map(|v| v as u32);
     let mut section = None;
     if let Some(k) = kind_text.strip_prefix("Fractured ") {
         kind_text = k.to_string();
@@ -366,14 +387,17 @@ pub fn strip_ranges(s: &str) -> (String, Vec<Option<(f64, f64)>>) {
     let (mut out, mut ranges) = (String::new(), Vec::new());
     let mut i = 0;
     while i < c.len() {
-        let starts_num = c[i].is_ascii_digit() && (i == 0 || !(c[i - 1].is_ascii_digit() || c[i - 1] == ')' || c[i - 1] == '.' || c[i - 1] == ','));
+        let starts_num = c[i].is_ascii_digit()
+            && (i == 0 || !(c[i - 1].is_ascii_digit() || c[i - 1] == ')' || c[i - 1] == '.' || c[i - 1] == ','));
         if !starts_num {
             out.push(c[i]);
             i += 1;
             continue;
         }
         let mut j = i;
-        while j < c.len() && (c[j].is_ascii_digit() || ((c[j] == '.' || c[j] == ',') && j + 1 < c.len() && c[j + 1].is_ascii_digit())) {
+        while j < c.len()
+            && (c[j].is_ascii_digit() || ((c[j] == '.' || c[j] == ',') && j + 1 < c.len() && c[j + 1].is_ascii_digit()))
+        {
             j += 1;
         }
         out.extend(&c[i..j]);
@@ -386,7 +410,10 @@ pub fn strip_ranges(s: &str) -> (String, Vec<Option<(f64, f64)>>) {
             // "min-max" (min may be negative) or a single legacy value.
             let split = inner.char_indices().skip(1).find(|&(_, ch)| ch == '-').map(|(k, _)| k);
             let (a, b) = match split {
-                Some(k) => (inner[..k].trim().parse::<f64>().ok(), inner[k + 1..].trim().parse::<f64>().ok()),
+                Some(k) => (
+                    inner[..k].trim().parse::<f64>().ok(),
+                    inner[k + 1..].trim().parse::<f64>().ok(),
+                ),
                 None => {
                     let v = inner.trim().parse::<f64>().ok();
                     (v, v)
@@ -427,7 +454,14 @@ impl Builder {
             section = s;
         }
         let (text, ranges) = strip_ranges(line);
-        self.mods.push(ModLine { text, section, group: self.group, header: header.cloned(), ranges, unscalable });
+        self.mods.push(ModLine {
+            text,
+            section,
+            group: self.group,
+            header: header.cloned(),
+            ranges,
+            unscalable,
+        });
     }
 }
 
@@ -455,13 +489,40 @@ fn drop_reminders(lines: &[String]) -> Vec<String> {
 pub fn parse(text: &str) -> anyhow::Result<ParsedItem> {
     let mut secs = sections(text);
     anyhow::ensure!(!secs.is_empty(), "empty item text");
-    let mut plate = secs.remove(0);
-    let item_class = plate.first().and_then(|l| l.strip_prefix("Item Class: ")).map(str::to_string);
+    let plate = secs.remove(0);
+    let mut it = read_name_plate(plate, &secs)?;
+    let mut b = Builder {
+        group: 0,
+        mods: Vec::new(),
+    };
+    for sec in secs {
+        if read_flag(&mut it, &sec) || read_info_line(&mut it, &sec) || read_properties(&mut it, &sec) {
+            continue;
+        }
+        read_mods(&mut it, &mut b, &sec);
+    }
+    it.mods = b.mods;
+    Ok(it)
+}
+
+/// The first section (item class, rarity, name, type line) → the item with its category and base
+/// type; `secs` = the other sections (unidentified, advanced text).
+fn read_name_plate(mut plate: Vec<String>, secs: &[Vec<String>]) -> anyhow::Result<ParsedItem> {
+    let item_class = plate
+        .first()
+        .and_then(|l| l.strip_prefix("Item Class: "))
+        .map(str::to_string);
     if item_class.is_some() {
         plate.remove(0);
     }
-    let rarity_text = plate.first().and_then(|l| l.strip_prefix("Rarity: ")).map(str::to_string);
-    anyhow::ensure!(rarity_text.is_some(), "not PoE2 item text (no \"Rarity:\" line; only the English client is supported)");
+    let rarity_text = plate
+        .first()
+        .and_then(|l| l.strip_prefix("Rarity: "))
+        .map(str::to_string);
+    anyhow::ensure!(
+        rarity_text.is_some(),
+        "not PoE2 item text (no \"Rarity:\" line; only the English client is supported)"
+    );
     plate.remove(0);
     let rarity = match rarity_text.as_deref().unwrap() {
         "Normal" => Rarity::Normal,
@@ -480,7 +541,11 @@ pub fn parse(text: &str) -> anyhow::Result<ParsedItem> {
     let category = item_class
         .as_deref()
         .and_then(|c| ITEM_CLASSES.iter().find(|(k, _)| *k == c).map(|(_, v)| v.to_string()))
-        .or_else(|| (rarity == Rarity::Gem).then(|| "gem.activegem".to_string()).filter(|_| item_class.is_none()));
+        .or_else(|| {
+            (rarity == Rarity::Gem)
+                .then(|| "gem.activegem".to_string())
+                .filter(|_| item_class.is_none())
+        });
 
     let mut base_type = match (&type_line, rarity) {
         (Some(t), Rarity::Rare | Rarity::Unique) => t.clone(),
@@ -496,7 +561,7 @@ pub fn parse(text: &str) -> anyhow::Result<ParsedItem> {
     }
 
     let advanced = secs.iter().flatten().any(|l| l.starts_with('{') && l.ends_with('}'));
-    let mut it = ParsedItem {
+    Ok(ParsedItem {
         item_class,
         category,
         rarity,
@@ -532,192 +597,215 @@ pub fn parse(text: &str) -> anyhow::Result<ParsedItem> {
         unrevealed_suffixes: 0,
         mods: Vec::new(),
         other: Vec::new(),
-    };
-    let mut b = Builder { group: 0, mods: Vec::new() };
+    })
+}
 
-    for sec in secs {
-        let first = sec[0].trim();
-        // Single-line flag sections.
-        if sec.len() == 1 {
-            match first {
-                "Corrupted" | "Twice Corrupted" => {
-                    it.corrupted = true;
-                    continue;
-                }
-                "Unmodifiable" => {
-                    it.corrupted = true;
-                    it.unmodifiable = true;
-                    continue;
-                }
-                "Mirrored" => {
-                    it.mirrored = true;
-                    continue;
-                }
-                "Sanctified" => {
-                    it.sanctified = true;
-                    continue;
-                }
-                "Fractured Item" => {
-                    it.fractured = true;
-                    continue;
-                }
-                "Foil Unique" => {
-                    it.foil = true;
-                    continue;
-                }
-                _ => {}
-            }
+/// Single-line flag sections (Corrupted, Mirrored, Unidentified (Tier n), Note: …); true when
+/// `sec` was one.
+fn read_flag(it: &mut ParsedItem, sec: &[String]) -> bool {
+    if sec.len() != 1 {
+        return false;
+    }
+    let first = sec[0].trim();
+    match first {
+        "Corrupted" | "Twice Corrupted" => it.corrupted = true,
+        "Unmodifiable" => {
+            it.corrupted = true;
+            it.unmodifiable = true;
+        }
+        "Mirrored" => it.mirrored = true,
+        "Sanctified" => it.sanctified = true,
+        "Fractured Item" => it.fractured = true,
+        "Foil Unique" => it.foil = true,
+        _ => {
             if let Some(rest) = first.strip_prefix("Unidentified") {
                 it.unidentified = true;
-                it.unidentified_tier = rest.find("(Tier").and_then(|i| num_prefix(&rest[i + 5..])).map(|v| v as u32);
-                continue;
-            }
-            if let Some(n) = first.strip_prefix("Note: ") {
+                it.unidentified_tier = rest
+                    .find("(Tier")
+                    .and_then(|i| num_prefix(&rest[i + 5..]))
+                    .map(|v| v as u32);
+            } else if let Some(n) = first.strip_prefix("Note: ") {
                 it.note = Some(n.to_string());
+            } else {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Sections read by their first line or one line (requirements, stack size, sockets, item
+/// level); true when `sec` was one.
+fn read_info_line(it: &mut ParsedItem, sec: &[String]) -> bool {
+    let first = sec[0].trim();
+    if first.starts_with("Requires:") && !sec.iter().any(|l| l.starts_with("Item Level: ")) {
+        // Gems carry a second "Requires: Spear, Bow" line; only the first has numbers.
+        it.requires = Some(parse_requires(first));
+        return true;
+    }
+    if let Some(v) = uint_after(first, "Stack Size: ") {
+        // "Stack Size: 2,448/40"
+        let rest = first.trim_start_matches("Stack Size: ").replace(',', "");
+        let max = rest.split('/').nth(1).and_then(|m| m.trim().parse().ok()).unwrap_or(0);
+        let v = rest.split('/').next().and_then(|m| m.trim().parse().ok()).unwrap_or(v);
+        it.stack_size = Some((v, max));
+        return true;
+    }
+    if let Some(s) = first.strip_prefix("Sockets: ") {
+        let n = s.split_whitespace().filter(|t| !t.is_empty()).count() as u32;
+        if it.is_gem() {
+            it.gem_sockets = Some(n);
+        } else {
+            it.rune_sockets = Some(s.matches('S').count() as u32);
+        }
+        return true;
+    }
+    if let Some(v) = sec.iter().find_map(|l| uint_after(l, "Item Level: ")) {
+        it.item_level = Some(v);
+        return true;
+    }
+    false
+}
+
+/// Property section (weapon/armour/gem/waystone lines): read if any line is a property; true
+/// when `sec` was one.
+fn read_properties(it: &mut ParsedItem, sec: &[String]) -> bool {
+    let mut is_props = false;
+    for (i, l) in sec.iter().enumerate() {
+        let l = l.as_str();
+        let mut hit = true;
+        if let Some(v) = uint_after(l, "Quality: ") {
+            it.quality = Some(v);
+        } else if let Some(v) = l
+            .strip_prefix("Quality (")
+            .and_then(|r| r.split_once("): "))
+            .and_then(|(_, v)| num_prefix(v))
+        {
+            // jewellery catalyst quality: "Quality (Caster Modifiers): +34% (augmented)" (EE's form),
+            // the Craft tab's "Quality (Sibilant Catalyst): …"
+            it.quality = Some(v as u32);
+        } else if let Some(r) = l.strip_prefix("Physical Damage: ").and_then(range_pair) {
+            it.weapon.physical = Some(r);
+        } else if let Some(s) = l.strip_prefix("Elemental Damage: ") {
+            it.weapon.elemental.extend(s.split(", ").filter_map(range_pair));
+        } else if let Some(r) = ["Fire Damage: ", "Cold Damage: ", "Lightning Damage: "]
+            .iter()
+            .find_map(|p| l.strip_prefix(p))
+            .and_then(range_pair)
+        {
+            it.weapon.elemental.push(r);
+        } else if let Some(r) = l.strip_prefix("Chaos Damage: ").and_then(range_pair) {
+            it.weapon.chaos = Some(r);
+        } else if let Some(v) = l.strip_prefix("Critical Hit Chance: ").and_then(num_prefix) {
+            it.weapon.crit = Some(v);
+        } else if let Some(v) = l.strip_prefix("Attacks per Second: ").and_then(num_prefix) {
+            it.weapon.aps = Some(v);
+        } else if let Some(v) = l.strip_prefix("Reload Time: ").and_then(num_prefix) {
+            it.weapon.reload = Some(v);
+        } else if let Some(v) = uint_after(l, "Armour: ") {
+            it.armour.armour = Some(v);
+        } else if let Some(v) = uint_after(l, "Evasion Rating: ") {
+            it.armour.evasion = Some(v);
+        } else if let Some(v) = uint_after(l, "Energy Shield: ") {
+            it.armour.energy_shield = Some(v);
+        } else if let Some(v) = uint_after(l, "Block chance: ") {
+            it.armour.block = Some(v);
+        } else if let Some(v) = uint_after(l, "Spirit: ") {
+            it.spirit = Some(v);
+        } else if let Some(v) = uint_after(l, "Area Level: ") {
+            it.area_level = Some(v);
+        } else if let Some(v) = uint_after(l, "Waystone Tier: ").or_else(|| uint_after(l, "Map Tier: ")) {
+            it.map_tier = Some(v);
+        } else if it.is_gem() && i <= 1 && l.starts_with("Level: ") {
+            it.gem_level = uint_after(l, "Level: ");
+        } else if [
+            "Revives Available: ",
+            "Pack Size: ",
+            "Magic Monsters: ",
+            "Rare Monsters: ",
+            "Waystone Drop Chance: ",
+            "Item Rarity: ",
+            "Monster Rarity: ",
+            "Monster Effectiveness: ",
+            "Runic Ward: ",
+            "Reservation: ",
+            "Cost: ",
+            "Cooldown Time: ",
+            "Cast Time: ",
+        ]
+        .iter()
+        .any(|p| l.starts_with(p))
+        {
+            // Known property, not used for the query.
+        } else {
+            hit = false;
+        }
+        is_props |= hit;
+    }
+    is_props
+}
+
+/// A mod section: counts unrevealed desecrated lines, then adds its lines to `b` (Ctrl+Alt+C mod
+/// blocks, or plain lines with a section suffix); a section that is neither goes to `other`.
+fn read_mods(it: &mut ParsedItem, b: &mut Builder, sec: &[String]) {
+    let mut lines = drop_reminders(sec);
+    lines.retain(|l| match l.trim() {
+        UNREVEALED_PREFIX => {
+            it.unrevealed_prefixes += 1;
+            false
+        }
+        UNREVEALED_SUFFIX => {
+            it.unrevealed_suffixes += 1;
+            false
+        }
+        _ => true,
+    });
+    if lines.is_empty() {
+        return;
+    }
+    let has_header = lines.iter().any(|l| l.starts_with('{') && l.ends_with('}'));
+    if has_header {
+        let mut header: Option<(ModHeader, Option<Section>)> = None;
+        for l in &lines {
+            if l.starts_with('{') && l.ends_with('}') {
+                b.group += 1;
+                header = Some(parse_header(l));
                 continue;
             }
+            let (h, s) = match &header {
+                Some((h, s)) => (Some(h), s.unwrap_or(Section::Explicit)),
+                None => (None, Section::Explicit),
+            };
+            let s = if l.starts_with(GRANTS_SKILL) { Section::Skill } else { s };
+            b.push(l, s, h);
         }
-        if first.starts_with("Requires:") && !sec.iter().any(|l| l.starts_with("Item Level: ")) {
-            // Gems carry a second "Requires: Spear, Bow" line; only the first has numbers.
-            it.requires = Some(parse_requires(first));
-            continue;
-        }
-        if let Some(v) = uint_after(first, "Stack Size: ") {
-            // "Stack Size: 2,448/40"
-            let rest = first.trim_start_matches("Stack Size: ").replace(',', "");
-            let max = rest.split('/').nth(1).and_then(|m| m.trim().parse().ok()).unwrap_or(0);
-            let v = rest.split('/').next().and_then(|m| m.trim().parse().ok()).unwrap_or(v);
-            it.stack_size = Some((v, max));
-            continue;
-        }
-        if let Some(s) = first.strip_prefix("Sockets: ") {
-            let n = s.split_whitespace().filter(|t| !t.is_empty()).count() as u32;
-            if it.is_gem() {
-                it.gem_sockets = Some(n);
-            } else {
-                it.rune_sockets = Some(s.matches('S').count() as u32);
-            }
-            continue;
-        }
-        let item_level_line = sec.iter().find_map(|l| uint_after(l, "Item Level: "));
-        if let Some(v) = item_level_line {
-            it.item_level = Some(v);
-            continue;
-        }
-
-        // Property section (weapon/armour/gem/waystone lines). Parsed if any line is a property.
-        let mut is_props = false;
-        for (i, l) in sec.iter().enumerate() {
-            let l = l.as_str();
-            let mut hit = true;
-            if let Some(v) = uint_after(l, "Quality: ") {
-                it.quality = Some(v);
-            } else if let Some(v) = l.strip_prefix("Quality (").and_then(|r| r.split_once("): ")).and_then(|(_, v)| num_prefix(v)) {
-                // jewellery catalyst quality: "Quality (Caster Modifiers): +34% (augmented)" (EE's form),
-                // the Craft tab's "Quality (Sibilant Catalyst): …"
-                it.quality = Some(v as u32);
-            } else if let Some(r) = l.strip_prefix("Physical Damage: ").and_then(range_pair) {
-                it.weapon.physical = Some(r);
-            } else if let Some(s) = l.strip_prefix("Elemental Damage: ") {
-                it.weapon.elemental.extend(s.split(", ").filter_map(range_pair));
-            } else if let Some(r) = ["Fire Damage: ", "Cold Damage: ", "Lightning Damage: "].iter().find_map(|p| l.strip_prefix(p)).and_then(range_pair) {
-                it.weapon.elemental.push(r);
-            } else if let Some(r) = l.strip_prefix("Chaos Damage: ").and_then(range_pair) {
-                it.weapon.chaos = Some(r);
-            } else if let Some(v) = l.strip_prefix("Critical Hit Chance: ").and_then(num_prefix) {
-                it.weapon.crit = Some(v);
-            } else if let Some(v) = l.strip_prefix("Attacks per Second: ").and_then(num_prefix) {
-                it.weapon.aps = Some(v);
-            } else if let Some(v) = l.strip_prefix("Reload Time: ").and_then(num_prefix) {
-                it.weapon.reload = Some(v);
-            } else if let Some(v) = uint_after(l, "Armour: ") {
-                it.armour.armour = Some(v);
-            } else if let Some(v) = uint_after(l, "Evasion Rating: ") {
-                it.armour.evasion = Some(v);
-            } else if let Some(v) = uint_after(l, "Energy Shield: ") {
-                it.armour.energy_shield = Some(v);
-            } else if let Some(v) = uint_after(l, "Block chance: ") {
-                it.armour.block = Some(v);
-            } else if let Some(v) = uint_after(l, "Spirit: ") {
-                it.spirit = Some(v);
-            } else if let Some(v) = uint_after(l, "Area Level: ") {
-                it.area_level = Some(v);
-            } else if let Some(v) = uint_after(l, "Waystone Tier: ").or_else(|| uint_after(l, "Map Tier: ")) {
-                it.map_tier = Some(v);
-            } else if it.is_gem() && i <= 1 && l.starts_with("Level: ") {
-                it.gem_level = uint_after(l, "Level: ");
-            } else if ["Revives Available: ", "Pack Size: ", "Magic Monsters: ", "Rare Monsters: ", "Waystone Drop Chance: ", "Item Rarity: ", "Monster Rarity: ", "Monster Effectiveness: ", "Runic Ward: ", "Reservation: ", "Cost: ", "Cooldown Time: ", "Cast Time: "]
-                .iter()
-                .any(|p| l.starts_with(p))
-            {
-                // Known property, not used for the query.
-            } else {
-                hit = false;
-            }
-            is_props |= hit;
-        }
-        if is_props {
-            continue;
-        }
-
-        // Mod sections.
-        let mut lines = drop_reminders(&sec);
-        lines.retain(|l| match l.trim() {
-            UNREVEALED_PREFIX => {
-                it.unrevealed_prefixes += 1;
-                false
-            }
-            UNREVEALED_SUFFIX => {
-                it.unrevealed_suffixes += 1;
-                false
-            }
-            _ => true,
-        });
-        if lines.is_empty() {
-            continue;
-        }
-        let has_header = lines.iter().any(|l| l.starts_with('{') && l.ends_with('}'));
-        if has_header {
-            let mut header: Option<(ModHeader, Option<Section>)> = None;
-            for l in &lines {
-                if l.starts_with('{') && l.ends_with('}') {
-                    b.group += 1;
-                    header = Some(parse_header(l));
-                    continue;
-                }
-                let (h, s) = match &header {
-                    Some((h, s)) => (Some(h), s.unwrap_or(Section::Explicit)),
-                    None => (None, Section::Explicit),
-                };
-                let s = if l.starts_with(GRANTS_SKILL) { Section::Skill } else { s };
-                b.push(l, s, h);
-            }
-            b.group += 1;
-            continue;
-        }
-        // Plain lines with suffixes (EE parseModifiersPoe2): a section with an enchant / rune /
-        // granted-skill line is all of that kind; otherwise each line's suffix gives its kind
-        // and untagged lines are explicit.
-        let suffix_of = |l: &str| strip_suffix_section(l.trim_end_matches(UNSCALABLE)).map(|(_, s)| s);
-        let whole = lines.iter().find_map(|l| {
-            if l.starts_with(GRANTS_SKILL) {
-                Some(Section::Skill)
-            } else {
-                suffix_of(l).filter(|s| matches!(s, Section::Enchant | Section::Rune))
-            }
-        });
-        if whole.is_some() || lines.iter().any(|l| suffix_of(l).is_some()) {
-            for l in &lines {
-                let s = if l.starts_with(GRANTS_SKILL) { Section::Skill } else { whole.or(suffix_of(l)).unwrap_or(Section::Explicit) };
-                b.push(l, s, None);
-            }
-            b.group += 1;
-            continue;
-        }
-        it.other.push(lines);
+        b.group += 1;
+        return;
     }
-    it.mods = b.mods;
-    Ok(it)
+    // Plain lines with suffixes (EE parseModifiersPoe2): a section with an enchant / rune /
+    // granted-skill line is all of that kind; otherwise each line's suffix gives its kind
+    // and untagged lines are explicit.
+    let suffix_of = |l: &str| strip_suffix_section(l.trim_end_matches(UNSCALABLE)).map(|(_, s)| s);
+    let whole = lines.iter().find_map(|l| {
+        if l.starts_with(GRANTS_SKILL) {
+            Some(Section::Skill)
+        } else {
+            suffix_of(l).filter(|s| matches!(s, Section::Enchant | Section::Rune))
+        }
+    });
+    if whole.is_some() || lines.iter().any(|l| suffix_of(l).is_some()) {
+        for l in &lines {
+            let s = if l.starts_with(GRANTS_SKILL) {
+                Section::Skill
+            } else {
+                whole.or(suffix_of(l)).unwrap_or(Section::Explicit)
+            };
+            b.push(l, s, None);
+        }
+        b.group += 1;
+        return;
+    }
+    it.other.push(lines);
 }
 
 /// Turns one of `other`'s sections into explicit mod lines (plain Ctrl+C explicit mods carry no
@@ -725,9 +813,16 @@ pub fn parse(text: &str) -> anyhow::Result<ParsedItem> {
 pub fn other_as_explicit(item: &mut ParsedItem, idx: usize) {
     let lines = item.other.remove(idx);
     let group = item.mods.iter().map(|m| m.group).max().map(|g| g + 1).unwrap_or(0) + 1000 * (idx + 1);
-    let mut b = Builder { group, mods: Vec::new() };
+    let mut b = Builder {
+        group,
+        mods: Vec::new(),
+    };
     for l in &lines {
-        let s = if l.starts_with(GRANTS_SKILL) { Section::Skill } else { Section::Explicit };
+        let s = if l.starts_with(GRANTS_SKILL) {
+            Section::Skill
+        } else {
+            Section::Explicit
+        };
         b.push(l, s, None);
     }
     item.mods.extend(b.mods);

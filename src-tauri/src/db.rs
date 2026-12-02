@@ -75,11 +75,19 @@ pub fn open(path: &Path) -> Result<Connection> {
 fn migrate(conn: &Connection) -> Result<()> {
     let has = |table: &str, col: &str| -> Result<bool> {
         let mut st = conn.prepare(&format!("PRAGMA table_info({table})"))?;
-        let cols = st.query_map([], |r| r.get::<_, String>(1))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let cols = st
+            .query_map([], |r| r.get::<_, String>(1))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(cols.iter().any(|c| c == col))
     };
     let mut refresh = false;
-    for (col, ty) in [("gold_fee", "INTEGER"), ("category", "TEXT"), ("subcategory", "TEXT"), ("vendor_gold", "INTEGER"), ("stack_size", "INTEGER")] {
+    for (col, ty) in [
+        ("gold_fee", "INTEGER"),
+        ("category", "TEXT"),
+        ("subcategory", "TEXT"),
+        ("vendor_gold", "INTEGER"),
+        ("stack_size", "INTEGER"),
+    ] {
         if !has("item", col)? {
             conn.execute_batch(&format!("ALTER TABLE item ADD COLUMN {col} {ty}"))?;
             refresh = true;

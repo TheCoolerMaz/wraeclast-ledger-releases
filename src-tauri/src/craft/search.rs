@@ -1,5 +1,5 @@
 //! The text the in-game search box (stash, vendor, inventory, map device) can match, for the
-//! search-string (regex) generator (`src/searchRegex.ts`, Craft tab "Search strings").
+//! search-string (regex) generator (`src/tabs/craft/search/searchRegex.ts`, Craft tab "Search strings").
 //!
 //! Gear: every modifier line poe2db lists on the cached item-class pages (normal, desecrated,
 //! essence, corruption, liquid and otherworldly tables, implicits), the mod names (the advanced
@@ -68,7 +68,10 @@ pub fn split_hybrid(text: &str) -> Vec<String> {
     }
     cur.push_str(rest);
     out.push(cur);
-    out.into_iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+    out.into_iter()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
 }
 
 /// A hidden stat line: "map contains powerful map boss [0]", "ritual additional core league level [0]".
@@ -94,7 +97,11 @@ fn table(html: &str, section: &str) -> Option<(Vec<String>, Vec<Vec<String>>)> {
     let at = html.find(&format!("id=\"{section}\""))?;
     let body_at = html[at..].find("<tbody").map(|i| i + at)?;
     let head = &html[at..body_at];
-    let heads: Vec<String> = head.split("<th>").skip(1).map(|h| strip_tags(h.split("</th>").next().unwrap_or(""))).collect();
+    let heads: Vec<String> = head
+        .split("<th>")
+        .skip(1)
+        .map(|h| strip_tags(h.split("</th>").next().unwrap_or("")))
+        .collect();
     let end = html[body_at..].find("</tbody>").map_or(html.len(), |i| i + body_at);
     let body = &html[body_at..end];
     let mut out = vec![];
@@ -123,7 +130,11 @@ pub fn map_mods(html: &str, section: &str) -> Option<Vec<MapMod>> {
         let Some(d) = cells.get(desc) else { continue };
         let mut lines = vec![];
         let mut hid = vec![];
-        for part in d.split("<br>").flat_map(|p| p.split("<br />")).flat_map(|p| p.split("<br/>")) {
+        for part in d
+            .split("<br>")
+            .flat_map(|p| p.split("<br />"))
+            .flat_map(|p| p.split("<br/>"))
+        {
             let (text, ranges) = mod_text(part);
             let text = text.trim().to_string();
             if text.is_empty() {
@@ -140,9 +151,15 @@ pub fn map_mods(html: &str, section: &str) -> Option<Vec<MapMod>> {
         }
         let affix = strip_tags(cells.get(side).map_or("", |s| s)).to_ascii_lowercase();
         out.push(MapMod {
-            level: lvl.and_then(|i| cells.get(i)).and_then(|s| strip_tags(s).trim().parse().ok()).unwrap_or(0),
+            level: lvl
+                .and_then(|i| cells.get(i))
+                .and_then(|s| strip_tags(s).trim().parse().ok())
+                .unwrap_or(0),
             affix,
-            name: name.and_then(|i| cells.get(i)).map(|s| strip_tags(s).trim().to_string()).unwrap_or_default(),
+            name: name
+                .and_then(|i| cells.get(i))
+                .map(|s| strip_tags(s).trim().to_string())
+                .unwrap_or_default(),
             lines,
             mechanic: mechanic_of(&hid),
         });
@@ -152,7 +169,18 @@ pub fn map_mods(html: &str, section: &str) -> Option<Vec<MapMod>> {
 
 // `socketable` / `bonded`: runes and soul cores show their lines on the gear they're in ("o str" for
 // +# to Strength also matches Soul Core of Atmohua's "Convert 40% of Requirements to Strength").
-const GEAR_TABLES: &[&str] = &["normal", "desecrated", "essence", "perfect_essence", "corrupted", "corruption_upgrade", "liquid", "breach_otherworldly", "socketable", "bonded"];
+const GEAR_TABLES: &[&str] = &[
+    "normal",
+    "desecrated",
+    "essence",
+    "perfect_essence",
+    "corrupted",
+    "corruption_upgrade",
+    "liquid",
+    "breach_otherworldly",
+    "socketable",
+    "bonded",
+];
 
 /// Gear lines (with their value ranges over every base) and names from the cached item-class pages.
 pub fn gear(pages: &[String]) -> (Vec<Line>, Vec<String>) {
@@ -203,7 +231,16 @@ pub fn gear(pages: &[String]) -> (Vec<Line>, Vec<String>) {
             }
         }
     }
-    (lines.into_iter().map(|(text, r)| Line { text, ranges: r.unwrap_or_default() }).collect(), names.into_iter().collect())
+    (
+        lines
+            .into_iter()
+            .map(|(text, r)| Line {
+                text,
+                ranges: r.unwrap_or_default(),
+            })
+            .collect(),
+        names.into_iter().collect(),
+    )
 }
 
 /// The values `hash_numbers` replaces, in order: "(8-12)" → [8, 12], "4" → [4, 4].
@@ -266,7 +303,8 @@ pub fn hash_numbers(s: &str) -> String {
 /// `load`, kept while the cached pages' mtimes are unchanged: Search strings and Tablet strings
 /// call it on every mount, and re-reading and parsing ~25 MB of pages takes 150–180 ms.
 pub fn cached() -> Result<std::sync::Arc<SearchData>> {
-    static KEPT: std::sync::Mutex<Option<(Vec<Option<std::time::SystemTime>>, std::sync::Arc<SearchData>)>> = std::sync::Mutex::new(None);
+    static KEPT: std::sync::Mutex<Option<(Vec<Option<std::time::SystemTime>>, std::sync::Arc<SearchData>)>> =
+        std::sync::Mutex::new(None);
     let stamp: Vec<Option<std::time::SystemTime>> = poe2db::PAGES
         .iter()
         .map(|p| p.page)
@@ -286,7 +324,10 @@ pub fn cached() -> Result<std::sync::Arc<SearchData>> {
 
 /// Everything from the cache; pages not downloaded are left out (None / skipped).
 pub fn load() -> Result<SearchData> {
-    let pages: Vec<String> = poe2db::PAGES.iter().filter_map(|p| std::fs::read_to_string(poe2db::page_path(p.page)).ok()).collect();
+    let pages: Vec<String> = poe2db::PAGES
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(poe2db::page_path(p.page)).ok())
+        .collect();
     let (gear_lines, gear_names) = gear(&pages);
     let way = std::fs::read_to_string(poe2db::page_path("Waystones")).ok();
     let tab = std::fs::read_to_string(poe2db::page_path("Tablet")).ok();

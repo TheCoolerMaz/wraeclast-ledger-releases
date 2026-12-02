@@ -1,5 +1,5 @@
 //! Craft of Exile simulator exports (its "export" JSON: `settings`, `data`, `config`, `results`)
-//! read into a step list the Craft tab can run on the emulator (`src/craftImport.ts`).
+//! read into a step list the Craft tab can run on the emulator (`src/tabs/craft/recipes/craftImport.ts`).
 //!
 //! The format isn't documented. What's read was worked out from a sample export
 //! (`testdata/coe_amulet.json`) against Craft of Exile's data file:
@@ -53,12 +53,23 @@ pub struct Step {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Does {
     /// `currency` as Craft of Exile names it ("transmute", "exalted", "fracturing"), tier 0 / 1 / 2.
-    Currency { currency: String, tier: u8 },
+    Currency {
+        currency: String,
+        tier: u8,
+    },
     /// "Omen of Sinistral Exaltation".
-    Omen { name: String },
-    Essence { name: String },
-    Bone { name: String },
-    Catalyst { name: String },
+    Omen {
+        name: String,
+    },
+    Essence {
+        name: String,
+    },
+    Bone {
+        name: String,
+    },
+    Catalyst {
+        name: String,
+    },
     End,
     Unknown,
 }
@@ -105,7 +116,9 @@ fn title(snake: &str) -> String {
             }
             // by char, not byte: a pasted export's name can start with a multi-byte letter
             let mut c = w.chars();
-            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -123,7 +136,15 @@ fn set(v: &Value) -> bool {
 
 /// Text compared across sources: case, `+`, spacing and hybrid separators ignored.
 pub fn same_text(a: &str, b: &str) -> bool {
-    let n = |t: &str| t.to_lowercase().replace('+', "").replace(", ", " ").replace('\n', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let n = |t: &str| {
+        t.to_lowercase()
+            .replace('+', "")
+            .replace(", ", " ")
+            .replace('\n', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
     n(a) == n(b)
 }
 
@@ -140,21 +161,39 @@ fn our_pool_name(coe: &str) -> &str {
 pub fn read(text: &str, dict: &Parsed, d: &Parsed) -> Result<Import> {
     let j: Value = serde_json::from_str(text.trim()).context("not JSON: paste Craft of Exile's simulator export")?;
     let st = &j["settings"];
-    let config = j["config"].as_array().context("no `config` steps: is this Craft of Exile's simulator export?")?;
+    let config = j["config"]
+        .as_array()
+        .context("no `config` steps: is this Craft of Exile's simulator export?")?;
     let mut problems = vec![];
 
     let bitem = s(&st["bitem"]);
-    let (coe_base, base_item) = dict.ids.bitems.get(&bitem).cloned().with_context(|| format!("base item {bitem} isn't in Craft of Exile's data (refresh it?)"))?;
-    let coe_name = dict.pools.get(&coe_base).map(|p| p.base.name.clone()).with_context(|| format!("Craft of Exile base {coe_base} has no pool"))?;
+    let (coe_base, base_item) = dict
+        .ids
+        .bitems
+        .get(&bitem)
+        .cloned()
+        .with_context(|| format!("base item {bitem} isn't in Craft of Exile's data (refresh it?)"))?;
+    let coe_name = dict
+        .pools
+        .get(&coe_base)
+        .map(|p| p.base.name.clone())
+        .with_context(|| format!("Craft of Exile base {coe_base} has no pool"))?;
     let pool = d
         .pools
         .values()
         .find(|p| p.base.name == our_pool_name(&coe_name) && p.base.items.iter().any(|i| i.name == base_item))
-        .or_else(|| d.pools.values().find(|p| p.base.items.iter().any(|i| i.name == base_item)))
+        .or_else(|| {
+            d.pools
+                .values()
+                .find(|p| p.base.items.iter().any(|i| i.name == base_item))
+        })
         .with_context(|| format!("{base_item} ({coe_name}) isn't a craftable base in the poe2db data"))?;
     let base_id = pool.base.id.clone();
     if !s(&st["base"]).is_empty() && s(&st["base"]) != coe_base {
-        problems.push(format!("settings.base {} doesn't match base item {base_item} (base {coe_base})", s(&st["base"])));
+        problems.push(format!(
+            "settings.base {} doesn't match base item {base_item} (base {coe_base})",
+            s(&st["base"])
+        ));
     }
     let rarity = s(&st["rarity"]);
     if rarity != "normal" {
@@ -177,7 +216,10 @@ pub fn read(text: &str, dict: &Parsed, d: &Parsed) -> Result<Import> {
     let mut steps = vec![];
     for (i, c) in config.iter().enumerate() {
         let n = i + 1;
-        let method: Vec<String> = c["method"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
+        let method: Vec<String> = c["method"]
+            .as_array()
+            .map(|a| a.iter().map(s).collect())
+            .unwrap_or_default();
         let m0 = method.first().map(String::as_str).unwrap_or("");
         let m1 = method.get(1).cloned().unwrap_or_default();
         let does = match m0 {
@@ -193,7 +235,9 @@ pub fn read(text: &str, dict: &Parsed, d: &Parsed) -> Result<Import> {
                 };
                 Does::Currency { currency: m1, tier }
             }
-            "poe2_omens_toggle" => Does::Omen { name: format!("Omen of {}", title(&m1)) },
+            "poe2_omens_toggle" => Does::Omen {
+                name: format!("Omen of {}", title(&m1)),
+            },
             "poe2_desecration" => Does::Bone { name: title(&m1) },
             "catalyst" => match dict.ids.catalysts.get(&m1) {
                 Some(name) => Does::Catalyst { name: name.clone() },
@@ -230,16 +274,27 @@ pub fn read(text: &str, dict: &Parsed, d: &Parsed) -> Result<Import> {
             for k in f["conds"].as_array().into_iter().flatten() {
                 let id = s(&k["id"]);
                 if set(&k["max"]) || set(&k["base"]) {
-                    problems.push(format!("step {n}: a condition's max / base ({}, {}) isn't read", k["max"], k["base"]));
+                    problems.push(format!(
+                        "step {n}: a condition's max / base ({}, {}) isn't read",
+                        k["max"], k["base"]
+                    ));
                 }
                 let (id, text, affix) = match dict.ids.mods.get(&id) {
                     Some((t, a)) => {
                         // The same mod in our pool: side + text.
-                        let ours = pool.mods.iter().chain(&pool.desecrated).chain(pool.essences.iter().map(|e| &e.m)).find(|m| m.affix == *a && same_text(&m.text, t));
+                        let ours = pool
+                            .mods
+                            .iter()
+                            .chain(&pool.desecrated)
+                            .chain(pool.essences.iter().map(|e| &e.m))
+                            .find(|m| m.affix == *a && same_text(&m.text, t));
                         match ours {
                             Some(m) => (m.id.clone(), Some(m.text.clone()), Some(a.clone())),
                             None => {
-                                problems.push(format!("step {n}: \"{t}\" ({id}) doesn't roll on {} in the poe2db data", pool.base.name));
+                                problems.push(format!(
+                                    "step {n}: \"{t}\" ({id}) doesn't roll on {} in the poe2db data",
+                                    pool.base.name
+                                ));
                                 (id, Some(t.clone()), Some(a.clone()))
                             }
                         }
@@ -250,9 +305,18 @@ pub fn read(text: &str, dict: &Parsed, d: &Parsed) -> Result<Import> {
                         (id, None, None)
                     }
                 };
-                conds.push(Cond { id, text, affix, threshold: opt_num(&k["treshold"]) });
+                conds.push(Cond {
+                    id,
+                    text,
+                    affix,
+                    threshold: opt_num(&k["treshold"]),
+                });
             }
-            filters.push(Filter { kind, threshold: opt_num(&f["treshold"]), conds });
+            filters.push(Filter {
+                kind,
+                threshold: opt_num(&f["treshold"]),
+                conds,
+            });
         }
         let act = |k: &str| s(&c["actions"][k]);
         let (win, fail) = (act("win"), act("fail"));
@@ -261,8 +325,19 @@ pub fn read(text: &str, dict: &Parsed, d: &Parsed) -> Result<Import> {
                 problems.push(format!("step {n}: {k} action {a:?} isn't read yet"));
             }
         }
-        let coe = results.and_then(|r| r.get(i)).and_then(|r| Some([r["cnt"].as_u64()?, r["pass"].as_u64()?]));
-        steps.push(Step { n, method, does, autopass: c["autopass"].as_bool().unwrap_or(false), filters, win, fail, coe });
+        let coe = results
+            .and_then(|r| r.get(i))
+            .and_then(|r| Some([r["cnt"].as_u64()?, r["pass"].as_u64()?]));
+        steps.push(Step {
+            n,
+            method,
+            does,
+            autopass: c["autopass"].as_bool().unwrap_or(false),
+            filters,
+            win,
+            fail,
+            coe,
+        });
     }
     Ok(Import {
         base_id,

@@ -7,7 +7,7 @@
 
 use crate::items::fallback_name;
 use crate::valuation::{self, Val};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -44,7 +44,14 @@ fn point(q: i64, r: &rusqlite::Row<'_>) -> rusqlite::Result<Option<Point>> {
     };
     Ok((vx > 0 && vq > 0 && lrx > 0 && hrx > 0).then(|| {
         let (r1, r2) = (lrq as f64 / lrx as f64, hrq as f64 / hrx as f64);
-        Point { hour, vwap: vq as f64 / vx as f64, lo: r1.min(r2), hi: r1.max(r2), vol_x: vx, vol_q: vq }
+        Point {
+            hour,
+            vwap: vq as f64 / vx as f64,
+            lo: r1.min(r2),
+            hi: r1.max(r2),
+            vol_x: vx,
+            vol_q: vq,
+        }
     }))
 }
 
@@ -75,14 +82,20 @@ pub struct Series {
 /// (Omen of the Liege: 16 Divine hours in 30 days, the newest 95 h old, while it traded 13 of the last 24).
 pub fn series_implied(conn: &Connection, league: i64, x: i64, q: i64, from: i64, to: i64) -> Result<Series> {
     if x == q {
-        return Ok(Series { points: vec![], via: None });
+        return Ok(Series {
+            points: vec![],
+            via: None,
+        });
     }
     let direct = series(conn, league, x, q, from, to)?;
     // A bridge wins only with more than twice the direct pair's hours, and has at most the window's:
     // a direct pair with half the window or more needs no search (Chaos→Divine would search 654
     // partners, ~70 ms).
     if (direct.len() as i64) * 2 > (to - from) / HOUR {
-        return Ok(Series { points: direct, via: None });
+        return Ok(Series {
+            points: direct,
+            via: None,
+        });
     }
     // X's partners and the hours each traded: its `a` side by the primary key, its `b` side by
     // cx_hour_by_b (`a = ?2 OR b = ?2` scans the window by hour: ~1 s per call on 30 days).
@@ -93,7 +106,9 @@ pub fn series_implied(conn: &Connection, league: i64, x: i64, q: i64, from: i64,
              SELECT a AS p FROM cx_hour WHERE league = ?1 AND b = ?2 AND hour BETWEEN ?3 AND ?4 AND vol_a > 0 AND vol_b > 0
          ) GROUP BY 1",
     )?;
-    let px: Vec<(i64, i64)> = st.query_map(params![league, x, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let px: Vec<(i64, i64)> = st
+        .query_map(params![league, x, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
     // Each partner's hours against Q: one primary-key seek per partner (not all of Q's markets).
     let mut pair_hours = conn.prepare_cached(
         "SELECT count(*) FROM cx_hour WHERE league = ?1 AND a = ?2 AND b = ?3 AND hour BETWEEN ?4 AND ?5 AND vol_a > 0 AND vol_b > 0",
@@ -112,10 +127,18 @@ pub fn series_implied(conn: &Connection, league: i64, x: i64, q: i64, from: i64,
     }
     let bridge = match best {
         Some((b, h)) if direct.is_empty() || (direct.len() as i64) * 2 < h => b,
-        _ => return Ok(Series { points: direct, via: None }),
+        _ => {
+            return Ok(Series {
+                points: direct,
+                via: None,
+            });
+        }
     };
     let xb = series(conn, league, x, bridge, from, to)?;
-    let bq: HashMap<i64, f64> = series(conn, league, bridge, q, from, to)?.into_iter().map(|p| (p.hour, p.vwap)).collect();
+    let bq: HashMap<i64, f64> = series(conn, league, bridge, q, from, to)?
+        .into_iter()
+        .map(|p| (p.hour, p.vwap))
+        .collect();
     let points = xb
         .into_iter()
         .filter_map(|p| {
@@ -130,12 +153,17 @@ pub fn series_implied(conn: &Connection, league: i64, x: i64, q: i64, from: i64,
             })
         })
         .collect();
-    Ok(Series { points, via: Some(display_name(conn, bridge)?) })
+    Ok(Series {
+        points,
+        via: Some(display_name(conn, bridge)?),
+    })
 }
 
 pub fn display_name(conn: &Connection, id: i64) -> Result<String> {
     let (meta, name): (String, Option<String>) =
-        conn.query_row("SELECT meta, name FROM item WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        conn.query_row("SELECT meta, name FROM item WHERE id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
     Ok(name.unwrap_or_else(|| fallback_name(&meta)))
 }
 
@@ -163,16 +191,24 @@ pub fn categories(conn: &Connection) -> Result<HashMap<i64, String>> {
 }
 
 pub fn latest_hour(conn: &Connection, league: i64) -> Result<Option<i64>> {
-    Ok(conn.query_row("SELECT max(hour) FROM cx_hour WHERE league = ?1", [league], |r| r.get(0))?)
+    Ok(
+        conn.query_row("SELECT max(hour) FROM cx_hour WHERE league = ?1", [league], |r| {
+            r.get(0)
+        })?,
+    )
 }
 
 /// Hours from the league's first stored hour to `latest` (inclusive), if the league began after
 /// the stored history did (its first hour is at least 6h after the oldest ingested hour); None
 /// when it is as old as the history, i.e. its real age is unknown and at least the history's.
 pub fn league_age_h(conn: &Connection, league: i64, latest: i64) -> Result<Option<i64>> {
-    let first: Option<i64> = conn.query_row("SELECT min(hour) FROM cx_hour WHERE league = ?1", [league], |r| r.get(0))?;
+    let first: Option<i64> = conn.query_row("SELECT min(hour) FROM cx_hour WHERE league = ?1", [league], |r| {
+        r.get(0)
+    })?;
     let oldest: Option<i64> = conn.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?;
-    let (Some(f), Some(o)) = (first, oldest) else { return Ok(None) };
+    let (Some(f), Some(o)) = (first, oldest) else {
+        return Ok(None);
+    };
     if f - o < 6 * 3600 || latest < f {
         return Ok(None);
     }
@@ -181,7 +217,11 @@ pub fn league_age_h(conn: &Connection, league: i64, latest: i64) -> Result<Optio
     // in 30 days, the first 10 h into the window) only now and then. Under half its hours traded
     // means it's as old as the history (else Hardcore would read 710 h old, and a long quiet spell
     // could put it under the launch calibration's 240 h).
-    let traded: i64 = conn.query_row("SELECT count(DISTINCT hour) FROM cx_hour WHERE league = ?1 AND hour >= ?2 AND hour <= ?3", params![league, f, latest], |r| r.get(0))?;
+    let traded: i64 = conn.query_row(
+        "SELECT count(DISTINCT hour) FROM cx_hour WHERE league = ?1 AND hour >= ?2 AND hour <= ?3",
+        params![league, f, latest],
+        |r| r.get(0),
+    )?;
     Ok((traded * 2 >= age).then_some(age))
 }
 
@@ -200,7 +240,10 @@ pub fn latest_hour_at(conn: &Connection, league: i64, as_of: Option<i64>) -> Res
 pub fn values_24h(conn: &Connection, league: i64, latest: i64) -> Result<HashMap<i64, Val>> {
     let key = vals_key(conn, league, latest);
     if let Some(k) = &key
-        && let Some((_, v)) = VALS_24H.lock().ok().and_then(|m| m.iter().find(|(c, _)| c == k).cloned())
+        && let Some((_, v)) = VALS_24H
+            .lock()
+            .ok()
+            .and_then(|m| m.iter().find(|(c, _)| c == k).cloned())
     {
         return Ok(v.as_ref().clone());
     }
@@ -261,8 +304,13 @@ pub fn market(conn: &Connection, league: i64, unit: i64, latest: i64) -> Result<
         return Ok(Vec::new());
     }
     let Some(unit_div) = now.get(&unit).map(|v| v.value) else {
-        let name: Option<String> = conn.query_row("SELECT name FROM item WHERE id = ?1", [unit], |r| r.get(0)).ok();
-        bail!("No {} trades in this league's last 24 hours to price in it", name.as_deref().unwrap_or("such"));
+        let name: Option<String> = conn
+            .query_row("SELECT name FROM item WHERE id = ?1", [unit], |r| r.get(0))
+            .ok();
+        bail!(
+            "No {} trades in this league's last 24 hours to price in it",
+            name.as_deref().unwrap_or("such")
+        );
     };
     // The 24h change in the display unit, not in Divine (in Exalted, Divine would read 0% while it
     // rose 4% against Exalted).
@@ -271,8 +319,12 @@ pub fn market(conn: &Connection, league: i64, unit: i64, latest: i64) -> Result<
     // Hours each item traded in: one pass over the 24h in hour order, counting an item once per hour
     // (its last hour counted, kept alongside).
     let mut hours: HashMap<i64, (i64, u32)> = HashMap::new();
-    let mut st = conn.prepare_cached("SELECT a, b, hour, vol_a, vol_b FROM cx_hour WHERE league = ?1 AND hour > ?2 AND hour <= ?3 ORDER BY hour")?;
-    for r in st.query_map(params![league, latest - DAY, latest], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))? {
+    let mut st = conn.prepare_cached(
+        "SELECT a, b, hour, vol_a, vol_b FROM cx_hour WHERE league = ?1 AND hour > ?2 AND hour <= ?3 ORDER BY hour",
+    )?;
+    for r in st.query_map(params![league, latest - DAY, latest], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    })? {
         let (a, b, hour, va, vb): (i64, i64, i64, i64, i64) = r?;
         for (x, v) in [(a, va), (b, vb)] {
             let e = hours.entry(x).or_insert((i64::MIN, 0));
@@ -289,7 +341,9 @@ pub fn market(conn: &Connection, league: i64, unit: i64, latest: i64) -> Result<
         "SELECT a, b, hi_stock_a, hi_stock_b FROM cx_hour INDEXED BY cx_hour_by_hour WHERE league = ?1 AND hour > ?2 AND hour <= ?3 ORDER BY hour",
     )?;
     let mut books: HashMap<(i64, i64), (i64, i64)> = HashMap::new();
-    for r in st.query_map(params![league, latest - STOCK_CARRY_H * HOUR, latest], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))? {
+    for r in st.query_map(params![league, latest - STOCK_CARRY_H * HOUR, latest], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+    })? {
         let (a, b, sa, sb): (i64, i64, i64, i64) = r?;
         books.insert((a, b), (sa, sb));
     }
@@ -311,7 +365,10 @@ pub fn market(conn: &Connection, league: i64, unit: i64, latest: i64) -> Result<
             category,
             value: v.value / unit_div,
             value_div: v.value,
-            change_pct: prev.get(&x).zip(unit_prev).map(|(p, up)| ((v.value / unit_div) / (p.value / up) - 1.0) * 100.0),
+            change_pct: prev
+                .get(&x)
+                .zip(unit_prev)
+                .map(|(p, up)| ((v.value / unit_div) / (p.value / up) - 1.0) * 100.0),
             vol_24h: v.vol_base / unit_div,
             pairs: v.pairs,
             hours_traded_24h: hours.get(&x).map_or(0, |h| h.1),
@@ -392,10 +449,12 @@ fn unit_median(mut v: Vec<(f64, i64)>) -> Option<f64> {
     }
     v.sort_by(|x, y| x.0.total_cmp(&y.0));
     let mut acc = 0i64;
-    v.iter().find(|(_, u)| {
-        acc += u;
-        2 * acc >= total
-    }).map(|x| x.0)
+    v.iter()
+        .find(|(_, u)| {
+            acc += u;
+            2 * acc >= total
+        })
+        .map(|x| x.0)
 }
 
 /// Every item's markets against Divine, Exalted and Chaos over the 24 hours to `latest`.
@@ -408,11 +467,17 @@ pub fn currency_markets(conn: &Connection, league: i64, latest: i64) -> Result<V
             cur.push((id, name));
         }
     }
-    let hourly = crate::flips::load_hourly(conn, league, latest - DAY, latest, None)?;
+    let hourly = crate::spreads::load_hourly(conn, league, latest - DAY, latest, None)?;
     let mut by: HashMap<i64, Vec<CurrencyMarket>> = HashMap::new();
     for (&(a, b), hours) in &hourly {
         for &(c, cname) in &cur {
-            let item = if b == c { a } else if a == c { b } else { continue };
+            let item = if b == c {
+                a
+            } else if a == c {
+                b
+            } else {
+                continue;
+            };
             if item == c {
                 continue;
             }
@@ -423,14 +488,22 @@ pub fn currency_markets(conn: &Connection, league: i64, latest: i64) -> Result<V
             let (mut n, mut units, mut cunits) = (0u32, 0i64, 0i64);
             for h in hours {
                 let Some(v) = h.vwap() else { continue };
-                let (iu, cu) = if item_is_a { (h.vol_a, h.vol_b) } else { (h.vol_b, h.vol_a) };
+                let (iu, cu) = if item_is_a {
+                    (h.vol_a, h.vol_b)
+                } else {
+                    (h.vol_b, h.vol_a)
+                };
                 n += 1;
                 units += iu;
                 cunits += cu;
                 vw.push((to_price(v), iu));
-                if let Some((lo, hi, lo_ok, hi_ok)) = crate::flips::loops::taker_ends(h) {
+                if let Some((lo, hi, lo_ok, hi_ok)) = crate::spreads::loops::taker_ends(h) {
                     // The item's low price is the low b per a when it is a, else 1 / the high.
-                    let (plo, phi, plo_ok, phi_ok) = if item_is_a { (lo, hi, lo_ok, hi_ok) } else { (1.0 / hi, 1.0 / lo, hi_ok, lo_ok) };
+                    let (plo, phi, plo_ok, phi_ok) = if item_is_a {
+                        (lo, hi, lo_ok, hi_ok)
+                    } else {
+                        (1.0 / hi, 1.0 / lo, hi_ok, lo_ok)
+                    };
                     if plo_ok {
                         lows.push((plo, iu));
                     }
@@ -445,7 +518,13 @@ pub fn currency_markets(conn: &Connection, league: i64, latest: i64) -> Result<V
             // The book's newest row within `STOCK_CARRY_H`: the exchange writes no row for a book that
             // didn't change, so "latest hour only" would read 255 of 978 listed books as empty.
             let last = hours.last().filter(|h| h.hour > latest - STOCK_CARRY_H * HOUR);
-            let (stock, currency_stock) = last.map_or((0, 0), |h| if item_is_a { (h.hi_stock_a, h.hi_stock_b) } else { (h.hi_stock_b, h.hi_stock_a) });
+            let (stock, currency_stock) = last.map_or((0, 0), |h| {
+                if item_is_a {
+                    (h.hi_stock_a, h.hi_stock_b)
+                } else {
+                    (h.hi_stock_b, h.hi_stock_a)
+                }
+            });
             let (buy_hours, sell_hours) = (highs.len() as u32, lows.len() as u32);
             // The ends are medians over different hours, so one can land on the wrong side of the
             // median (Uncut Support Gem (Level 2) in Exalted: buy 10, sell 35, median 5.9): crossing the
@@ -475,7 +554,11 @@ pub fn currency_markets(conn: &Connection, league: i64, latest: i64) -> Result<V
     for (item, mut markets) in by {
         markets.sort_by(|x, y| y.hours.cmp(&x.hours).then(y.units.cmp(&x.units)));
         let (meta, name): (String, Option<String>) = meta_st.query_row([item], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        out.push(ItemMarkets { item, name: name.unwrap_or_else(|| fallback_name(&meta)), markets });
+        out.push(ItemMarkets {
+            item,
+            name: name.unwrap_or_else(|| fallback_name(&meta)),
+            markets,
+        });
     }
     out.sort_by(|x, y| x.name.cmp(&y.name));
     Ok(out)
@@ -484,13 +567,17 @@ pub fn currency_markets(conn: &Connection, league: i64, latest: i64) -> Result<V
 /// Every item traded in the last `days` days, with its sales and hourly price spread.
 pub fn liquidity(conn: &Connection, league: i64, latest: i64, days: i64) -> Result<Vec<Liquidity>> {
     let now = values_24h(conn, league, latest)?;
-    let span_h = league_age_h(conn, league, latest)?.map_or(days * 24, |a| a.min(days * 24)).max(1);
+    let span_h = league_age_h(conn, league, latest)?
+        .map_or(days * 24, |a| a.min(days * 24))
+        .max(1);
     // (item, hour) -> (units of the item, Divine paid for them).
     let mut per: HashMap<(i64, i64), (i64, f64)> = HashMap::new();
     // `+hour`: the league's primary-key range, not the hour index (a key lookup per row): see
-    // flips::load_hourly. ~30 vs ~170 ms for 7 days.
+    // spreads::load_hourly. ~30 vs ~170 ms for 7 days.
     let mut st = conn.prepare_cached("SELECT a, b, hour, vol_a, vol_b FROM cx_hour WHERE league = ?1 AND +hour > ?2 AND +hour <= ?3 AND vol_a > 0 AND vol_b > 0")?;
-    for r in st.query_map(params![league, latest - days * DAY, latest], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))? {
+    for r in st.query_map(params![league, latest - days * DAY, latest], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    })? {
         let (a, b, hour, va, vb): (i64, i64, i64, i64, i64) = r?;
         for (x, vx, o, vo) in [(a, va, b, vb), (b, vb, a, va)] {
             let Some(ov) = now.get(&o) else { continue };
@@ -534,7 +621,7 @@ pub fn liquidity(conn: &Connection, league: i64, latest: i64, days: i64) -> Resu
 }
 
 /// Share of `GoldBaseTypePrices.Cost` a vendor pays per unit (in-game readings: An Audience with the
-/// King sells for 2,200 (Cost 20,000), a stack of 20 Exalted Orbs for 600 (30 each, Cost 273)). Mirrored by `VENDOR_SHARE` in src/goldModel.ts.
+/// King sells for 2,200 (Cost 20,000), a stack of 20 Exalted Orbs for 600 (30 each, Cost 273)). Mirrored by `VENDOR_SHARE` in src/tabs/gold/goldModel.ts.
 pub const VENDOR_SHARE: f64 = 0.11;
 
 /// An exchange item with a vendor gold price (`item.vendor_gold`), valued in Divine.
@@ -552,7 +639,8 @@ pub struct GoldRow {
 /// Every valued exchange item that has a vendor gold price, for the Gold tab.
 pub fn gold(conn: &Connection, league: i64, latest: i64) -> Result<Vec<GoldRow>> {
     let div = crate::db::item_id(conn, DIVINE)?.context("Divine Orb not in database yet")?;
-    let mut st = conn.prepare_cached("SELECT id, vendor_gold, gold_fee, stack_size FROM item WHERE vendor_gold IS NOT NULL")?;
+    let mut st =
+        conn.prepare_cached("SELECT id, vendor_gold, gold_fee, stack_size FROM item WHERE vendor_gold IS NOT NULL")?;
     let info: HashMap<i64, (i64, Option<i64>, Option<i64>)> = st
         .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?
         .collect::<rusqlite::Result<_>>()?;
@@ -560,7 +648,12 @@ pub fn gold(conn: &Connection, league: i64, latest: i64) -> Result<Vec<GoldRow>>
         .into_iter()
         .filter_map(|m| {
             let &(vendor_gold, gold_fee, stack_size) = info.get(&m.item)?;
-            Some(GoldRow { market: m, vendor_gold, gold_fee, stack_size })
+            Some(GoldRow {
+                market: m,
+                vendor_gold,
+                gold_fee,
+                stack_size,
+            })
         })
         .collect())
 }
@@ -585,7 +678,11 @@ pub fn quotes(conn: &Connection, league: i64, latest: i64) -> Result<Vec<QuoteRo
         .into_iter()
         .map(|m| {
             let (gold_fee, stack_size) = info.get(&m.item).copied().unwrap_or((None, None));
-            QuoteRow { market: m, gold_fee, stack_size }
+            QuoteRow {
+                market: m,
+                gold_fee,
+                stack_size,
+            }
         })
         .collect())
 }
@@ -612,7 +709,14 @@ pub fn leagues(conn: &Connection) -> Result<Vec<LeagueInfo>> {
          FROM league l",
     )?;
     let rows = st.query_map([latest.unwrap_or(0)], |r| {
-        Ok(LeagueInfo { id: r.get(0)?, name: r.get(1)?, markets_latest: r.get(2)?, hours_stored: r.get(3)?, latest_hour: latest, first_hour: r.get(4)? })
+        Ok(LeagueInfo {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            markets_latest: r.get(2)?,
+            hours_stored: r.get(3)?,
+            latest_hour: latest,
+            first_hour: r.get(4)?,
+        })
     })?;
     let mut v: Vec<_> = rows.collect::<rusqlite::Result<_>>()?;
     v.retain(|l| l.hours_stored > 0);

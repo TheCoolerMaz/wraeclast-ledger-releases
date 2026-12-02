@@ -6,85 +6,287 @@
   --ic-head: #2a2410;
   --ic-name: #ffff77;
   --ic-border: #6b5a24;
-  background: #050505; border: 1px solid var(--ic-border); border-radius: 2px;
-  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); max-width: 560px; text-align: center;
-  font-family: "Fontin SmallCaps", "Fontin", var(--serif); color: #8888ff;
+  background: #050505;
+  border: 1px solid var(--ic-border);
+  border-radius: 2px;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+  max-width: 560px;
+  text-align: center;
+  font-family: "Fontin SmallCaps", "Fontin", var(--serif);
+  color: #8888ff;
 }
 /* a card with item text (`copy`): lights up under the mouse or keyboard focus, Ctrl+C copies it */
-.ic-copy { position: relative; outline: none; transition: border-color 0.12s, box-shadow 0.12s; }
-.ic-copy:hover, .ic-copy:focus-visible {
+.ic-copy {
+  position: relative;
+  outline: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.ic-copy:hover,
+.ic-copy:focus-visible {
   border-color: color-mix(in srgb, var(--ic-name) 45%, var(--ic-border));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ic-name) 16%, transparent), 0 2px 14px rgba(0, 0, 0, 0.6);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ic-name) 16%, transparent),
+    0 2px 14px rgba(0, 0, 0, 0.6);
 }
-.ic-copy.ic-copied { border-color: var(--ic-name); }
+.ic-copy.ic-copied {
+  border-color: var(--ic-name);
+}
 .ic-copyhint {
-  position: absolute; top: 4px; right: 5px; z-index: 1; padding: 0 5px; border-radius: 2px;
-  background: var(--ic-head); font-family: var(--sans); font-size: var(--fs-xs); line-height: 1.5;
-  color: #9a9a9a; opacity: 0; pointer-events: none; transition: opacity 0.12s;
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  z-index: 1;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--ic-head);
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: #9a9a9a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
 }
-.ic-copy:hover > .ic-copyhint, .ic-copy:focus-visible > .ic-copyhint, .ic-copied > .ic-copyhint { opacity: 1; }
-.ic-copied > .ic-copyhint { color: var(--ic-name); }
-@media (prefers-reduced-motion: reduce) { .ic-copy, .ic-copyhint { transition: none; } }
-.ic.r-normal { --ic-rule: #666; --ic-head: #1b1b1b; --ic-name: #c8c8c8; --ic-border: #5a5a5a; }
-.ic.r-magic { --ic-rule: #44468f; --ic-head: #12133a; --ic-name: #8888ff; --ic-border: #33357a; }
-.ic.r-unique { --ic-rule: #7a4a1e; --ic-head: #2b1a0c; --ic-name: #c8783c; --ic-border: #7a4a1e; }
-.ic.r-gem { --ic-rule: #1b6a64; --ic-head: #0f2a28; --ic-name: #1ba29b; --ic-border: #1b6a64; }
-.ic.r-currency { --ic-rule: #6a6250; --ic-head: #1f1d16; --ic-name: #aa9e82; --ic-border: #6a6250; }
+.ic-copy:hover > .ic-copyhint,
+.ic-copy:focus-visible > .ic-copyhint,
+.ic-copied > .ic-copyhint {
+  opacity: 1;
+}
+.ic-copied > .ic-copyhint {
+  color: var(--ic-name);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ic-copy,
+  .ic-copyhint {
+    transition: none;
+  }
+}
+.ic.r-normal {
+  --ic-rule: #666;
+  --ic-head: #1b1b1b;
+  --ic-name: #c8c8c8;
+  --ic-border: #5a5a5a;
+}
+.ic.r-magic {
+  --ic-rule: #44468f;
+  --ic-head: #12133a;
+  --ic-name: #8888ff;
+  --ic-border: #33357a;
+}
+.ic.r-unique {
+  --ic-rule: #7a4a1e;
+  --ic-head: #2b1a0c;
+  --ic-name: #c8783c;
+  --ic-border: #7a4a1e;
+}
+.ic.r-gem {
+  --ic-rule: #1b6a64;
+  --ic-head: #0f2a28;
+  --ic-name: #1ba29b;
+  --ic-border: #1b6a64;
+}
+.ic.r-currency {
+  --ic-rule: #6a6250;
+  --ic-head: #1f1d16;
+  --ic-name: #aa9e82;
+  --ic-border: #6a6250;
+}
 
-.ic-head { padding: 7px 14px 8px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 60%), var(--ic-head); }
-.ic-name, .ic-base { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: 0.02em; line-height: 1.25; color: var(--ic-name); }
-.ic-meta { margin-top: 2px; font-family: var(--sans); font-size: var(--fs-xs); color: #8a8a8a; }
+.ic-head {
+  padding: 7px 14px 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 60%), var(--ic-head);
+}
+.ic-name,
+.ic-base {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  color: var(--ic-name);
+}
+.ic-meta {
+  margin-top: 2px;
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  color: #8a8a8a;
+}
 
-.ic-sec { position: relative; display: grid; gap: 3px; padding: 7px 14px; }
-.ic-sec::before { content: ""; position: absolute; left: 12%; right: 12%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--ic-rule), transparent); }
-.ic-head + .ic-sec::before { display: none; }
-.ic-head + .ic-sec { border-top: 1px solid rgba(255, 255, 255, 0.04); }
+.ic-sec {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding: 7px 14px;
+}
+.ic-sec::before {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ic-rule), transparent);
+}
+.ic-head + .ic-sec::before {
+  display: none;
+}
+.ic-head + .ic-sec {
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
 
 /* a line: tag | text | extra; the tag column only where a section has tags, so text stays centred */
-.ic-line { display: grid; grid-template-columns: 0 minmax(0, 1fr) auto; gap: 0 8px; align-items: start; }
-.ic-tags .ic-line { grid-template-columns: 34px minmax(0, 1fr) auto; }
-.ic-tag { font-family: var(--sans); font-size: var(--fs-xs); color: #8a8a8a; text-align: left; padding-top: 2px; white-space: nowrap; overflow: hidden; }
-.ic-text { min-width: 0; overflow-wrap: anywhere; }
-.ic-extra { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; font-family: var(--sans); font-size: var(--fs-xs); color: #8a8a8a; }
-.ic-extra:empty { display: none; }
-.ic-extra .badge { background: rgba(255, 255, 255, 0.07); }
-.ic-extra button, .ic-extra .check { font-size: var(--fs-xs); }
+.ic-line {
+  display: grid;
+  grid-template-columns: 0 minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: start;
+}
+.ic-tags .ic-line {
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+}
+.ic-tag {
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  color: #8a8a8a;
+  text-align: left;
+  padding-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ic-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ic-extra {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  color: #8a8a8a;
+}
+.ic-extra:empty {
+  display: none;
+}
+.ic-extra .badge {
+  background: rgba(255, 255, 255, 0.07);
+}
+.ic-extra button,
+.ic-extra .check {
+  font-size: var(--fs-xs);
+}
 
 /* the game's colours per kind (a section's kind colours its lines unless a line has its own) */
-.k-property, .ic .k-property { color: #7f7f7f; }
-.ic .k-property .v { color: #fff; }
-.ic .k-enchant, .ic .k-rune { color: #b8daf1; }
-.ic .k-implicit, .ic .k-explicit { color: #8888ff; }
-.ic .k-fractured { color: #a29162; }
-.ic .k-desecrated, .ic .k-unrevealed { color: #c58ad6; }
-.ic .k-unrevealed { font-style: italic; }
-.ic .k-crafted { color: #b4b4ff; }
-.ic .k-mutated { color: #d066b0; }
-.ic .k-skill { color: #8fc9b9; }
-.ic .k-corrupted { color: #d20000; font-weight: 600; }
-.ic .k-placeholder { color: #707070; font-style: italic; }
-.ic .k-note { font-family: var(--sans); font-size: var(--fs-xs); color: #8a8a8a; }
+.k-property,
+.ic .k-property {
+  color: #7f7f7f;
+}
+.ic .k-property .v {
+  color: #fff;
+}
+.ic .k-enchant,
+.ic .k-rune {
+  color: #b8daf1;
+}
+.ic .k-implicit,
+.ic .k-explicit {
+  color: #8888ff;
+}
+.ic .k-fractured {
+  color: #a29162;
+}
+.ic .k-desecrated,
+.ic .k-unrevealed {
+  color: #c58ad6;
+}
+.ic .k-unrevealed {
+  font-style: italic;
+}
+.ic .k-crafted {
+  color: #b4b4ff;
+}
+.ic .k-mutated {
+  color: #d066b0;
+}
+.ic .k-skill {
+  color: #8fc9b9;
+}
+.ic .k-corrupted {
+  color: #d20000;
+  font-weight: 600;
+}
+.ic .k-placeholder {
+  color: #707070;
+  font-style: italic;
+}
+.ic .k-note {
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  color: #8a8a8a;
+}
 /* a line PoB doesn't support (Character tab) */
-.ic .ic-line.unsupported, .ic .unsupported { color: #6a6a6a; font-style: italic; }
+.ic .ic-line.unsupported,
+.ic .unsupported {
+  color: #6a6a6a;
+  font-style: italic;
+}
 
-.ic-foot { padding: 6px 14px 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-family: var(--sans); font-size: var(--fs-xs); color: #8a8a8a; }
+.ic-foot {
+  padding: 6px 14px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  color: #8a8a8a;
+}
 
 /* compact: beside other content (starting items, what a solve makes) */
-.ic-compact { max-width: 440px; }
-.ic-compact .ic-head { padding: 5px 12px 6px; }
-.ic-compact .ic-name, .ic-compact .ic-base { font-size: var(--fs-lg); }
-.ic-compact .ic-sec { padding: 5px 12px; gap: 2px; font-size: var(--fs-sm); }
+.ic-compact {
+  max-width: 440px;
+}
+.ic-compact .ic-head {
+  padding: 5px 12px 6px;
+}
+.ic-compact .ic-name,
+.ic-compact .ic-base {
+  font-size: var(--fs-lg);
+}
+.ic-compact .ic-sec {
+  padding: 5px 12px;
+  gap: 2px;
+  font-size: var(--fs-sm);
+}
 
 /* roll ranges and odds on emulator lines */
-.ic .cr-range { color: #6a6a9a; font-size: 0.85em; margin-left: 1px; }
-.ic .cr-roll { color: #8a8a8a; white-space: nowrap; }
-.ic .cr-roll-top { color: #d9c26a; }
+.ic .cr-range {
+  color: #6a6a9a;
+  font-size: 0.85em;
+  margin-left: 1px;
+}
+.ic .cr-roll {
+  color: #8a8a8a;
+  white-space: nowrap;
+}
+.ic .cr-roll-top {
+  color: #d9c26a;
+}
 
 /* ic-fit: a card whose width comes from its column (Crafts). Narrow, a line's badges and odds (two or more things) go under
    its text instead of squeezing it into a column a few words wide. */
-.ic.ic-fit { container-type: inline-size; }
+.ic.ic-fit {
+  container-type: inline-size;
+}
 @container (max-width: 520px) {
-  .ic-line:has(.ic-extra > :nth-child(2)) { grid-template-columns: 0 minmax(0, 1fr); }
-  .ic-tags .ic-line:has(.ic-extra > :nth-child(2)) { grid-template-columns: 34px minmax(0, 1fr); }
-  .ic-line:has(.ic-extra > :nth-child(2)) > .ic-extra { grid-column: 2; justify-content: center; }
+  .ic-line:has(.ic-extra > :nth-child(2)) {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+  .ic-tags .ic-line:has(.ic-extra > :nth-child(2)) {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+  .ic-line:has(.ic-extra > :nth-child(2)) > .ic-extra {
+    grid-column: 2;
+    justify-content: center;
+  }
 }

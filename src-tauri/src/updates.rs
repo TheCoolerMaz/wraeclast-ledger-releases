@@ -33,13 +33,24 @@ pub struct Available {
 const SOURCE: &str = "github.com/TheCoolerMaz/wraeclast-ledger-releases";
 
 pub fn status(app: &AppHandle) -> Status {
-    Status { version: app.package_info().version.to_string(), source: SOURCE.into() }
+    Status {
+        version: app.package_info().version.to_string(),
+        source: SOURCE.into(),
+    }
 }
 
 /// One request to the releases repo: the newer version, or None when this one is current.
 pub async fn check(app: &AppHandle) -> anyhow::Result<Option<Available>> {
-    let found = app.updater().context("updater")?.check().await.context("check for updates")?;
-    let out = found.as_ref().map(|u| Available { version: u.version.clone(), notes: u.body.clone().filter(|b| !b.trim().is_empty()) });
+    let found = app
+        .updater()
+        .context("updater")?
+        .check()
+        .await
+        .context("check for updates")?;
+    let out = found.as_ref().map(|u| Available {
+        version: u.version.clone(),
+        notes: u.body.clone().filter(|b| !b.trim().is_empty()),
+    });
     *app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()) = found;
     Ok(out)
 }
@@ -47,7 +58,13 @@ pub async fn check(app: &AppHandle) -> anyhow::Result<Option<Available>> {
 /// Downloads the update the last check found (progress as `update-progress`: [bytes, total]), checks its
 /// signature, replaces the AppImage and restarts. Linux: only an AppImage can be replaced.
 pub async fn install(app: &AppHandle) -> anyhow::Result<()> {
-    let u = app.state::<Pending>().0.lock().unwrap_or_else(|e| e.into_inner()).take().ok_or_else(|| anyhow!("no update found yet: check first"))?;
+    let u = app
+        .state::<Pending>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .ok_or_else(|| anyhow!("no update found yet: check first"))?;
     let h = app.clone();
     let (mut got, mut told) = (0u64, 0u64);
     u.download_and_install(

@@ -138,7 +138,11 @@ pub fn parse_defs(body: &str) -> Result<FilterDefs> {
                 input: f.input.map(|i| i.placeholder.unwrap_or_default()),
             })
             .collect();
-        out.groups.push(GroupDef { id: g.id, title, filters });
+        out.groups.push(GroupDef {
+            id: g.id,
+            title,
+            filters,
+        });
     }
     anyhow::ensure!(!out.groups.is_empty(), "filter data has no groups");
     Ok(out)
@@ -168,7 +172,10 @@ pub struct FilterValue {
 
 impl FilterValue {
     pub fn has_value(&self) -> bool {
-        self.min.is_some() || self.max.is_some() || self.option.is_some() || self.input.as_deref().is_some_and(|s| !s.trim().is_empty())
+        self.min.is_some()
+            || self.max.is_some()
+            || self.option.is_some()
+            || self.input.as_deref().is_some_and(|s| !s.trim().is_empty())
     }
     pub fn active(&self) -> bool {
         self.enabled && self.has_value()
@@ -186,7 +193,10 @@ pub struct GroupState {
 
 impl Default for GroupState {
     fn default() -> Self {
-        GroupState { enabled: true, filters: BTreeMap::new() }
+        GroupState {
+            enabled: true,
+            filters: BTreeMap::new(),
+        }
     }
 }
 
@@ -214,7 +224,13 @@ pub enum StatGroupType {
 }
 
 impl StatGroupType {
-    pub const ALL: [StatGroupType; 5] = [StatGroupType::And, StatGroupType::Not, StatGroupType::If, StatGroupType::Count, StatGroupType::Weight];
+    pub const ALL: [StatGroupType; 5] = [
+        StatGroupType::And,
+        StatGroupType::Not,
+        StatGroupType::If,
+        StatGroupType::Count,
+        StatGroupType::Weight,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             StatGroupType::And => "and",
@@ -255,7 +271,15 @@ pub struct StatGroup {
 
 impl Default for StatGroup {
     fn default() -> Self {
-        StatGroup { kind: StatGroupType::And, enabled: true, min: None, max: None, auto_min: false, rows: Vec::new(), note: None }
+        StatGroup {
+            kind: StatGroupType::And,
+            enabled: true,
+            min: None,
+            max: None,
+            auto_min: false,
+            rows: Vec::new(),
+            note: None,
+        }
     }
 }
 
@@ -268,7 +292,11 @@ impl StatGroup {
     /// Ticked mods: ticked rows, the lines of one hybrid mod counted once.
     pub fn ticked_mods(&self) -> usize {
         let mut seen = std::collections::HashSet::new();
-        self.rows.iter().filter(|r| r.enabled && !r.ids.is_empty()).filter(|r| r.hybrid.is_none_or(|h| seen.insert(h))).count()
+        self.rows
+            .iter()
+            .filter(|r| r.enabled && !r.ids.is_empty())
+            .filter(|r| r.hybrid.is_none_or(|h| seen.insert(h)))
+            .count()
     }
 
     /// Ticked lines beyond the first of their hybrid mod (sent as "if present" in a count group).
@@ -277,7 +305,7 @@ impl StatGroup {
     }
 
     /// The default count minimum for `mods` ticked mods: all but one from
-    /// three mods up, all of them below that. Mirrors `followCount` in src/TradeFilters.tsx.
+    /// three mods up, all of them below that. Mirrors `followCount` in src/tabs/trade/TradeFilters.tsx.
     pub fn auto_count_min(mods: usize) -> f64 {
         (if mods >= 3 { mods - 1 } else { mods }) as f64
     }
@@ -296,13 +324,25 @@ impl StatGroup {
             return None;
         }
         let n = self.ticked_mods();
-        let at_most = self.max.map(|m| format!(", at most {}", fmt_num(m))).unwrap_or_default();
+        let at_most = self
+            .max
+            .map(|m| format!(", at most {}", fmt_num(m)))
+            .unwrap_or_default();
         let extra = self.hybrid_extra();
-        let hybrid = if extra > 0 && !self.count_is_all() { format!(" ({extra} more hybrid line{} if present)", if extra == 1 { "" } else { "s" }) } else { String::new() };
+        let hybrid = if extra > 0 && !self.count_is_all() {
+            format!(
+                " ({extra} more hybrid line{} if present)",
+                if extra == 1 { "" } else { "s" }
+            )
+        } else {
+            String::new()
+        };
         let mods = if extra > 0 { "mods" } else { "ticked" };
         Some(match self.min {
             _ if n == 0 => "no stat ticked: not sent".into(),
-            _ if self.count_is_all() && n == 1 => format!("the 1 ticked {} is required", if extra > 0 { "mod" } else { "stat" }),
+            _ if self.count_is_all() && n == 1 => {
+                format!("the 1 ticked {} is required", if extra > 0 { "mod" } else { "stat" })
+            }
             _ if self.count_is_all() => format!("all {n} {mods} are required"),
             Some(m) => format!("at least {} of these {n} {mods}{at_most}{hybrid}", fmt_num(m)),
             None if self.max.is_some() => format!("at most {} of these {n}{hybrid}", fmt_num(self.max.unwrap())),
@@ -330,8 +370,21 @@ impl Default for FilterState {
     /// Instant buyout, listings collapsed per seller (EE `collapseListings: "api"`), one empty
     /// "and" stat group. What Clear resets to.
     fn default() -> Self {
-        let mut s = FilterState { status: SearchStatus::Securable, term: String::new(), groups: BTreeMap::new(), stats: vec![StatGroup::default()] };
-        s.set("trade_filters", "collapse", FilterValue { enabled: true, option: Some("true".into()), ..Default::default() });
+        let mut s = FilterState {
+            status: SearchStatus::Securable,
+            term: String::new(),
+            groups: BTreeMap::new(),
+            stats: vec![StatGroup::default()],
+        };
+        s.set(
+            "trade_filters",
+            "collapse",
+            FilterValue {
+                enabled: true,
+                option: Some("true".into()),
+                ..Default::default()
+            },
+        );
         s
     }
 }
@@ -339,15 +392,31 @@ impl Default for FilterState {
 impl FilterState {
     /// Name search from the search box (+ optional category), as the CLI's `trade-search`.
     pub fn for_name(term: &str, category: Option<&str>, status: SearchStatus) -> Self {
-        let mut s = FilterState { status, term: term.trim().to_string(), ..Default::default() };
+        let mut s = FilterState {
+            status,
+            term: term.trim().to_string(),
+            ..Default::default()
+        };
         if let Some(c) = category.filter(|c| !c.is_empty()) {
-            s.set("type_filters", "category", FilterValue { enabled: true, option: Some(c.into()), ..Default::default() });
+            s.set(
+                "type_filters",
+                "category",
+                FilterValue {
+                    enabled: true,
+                    option: Some(c.into()),
+                    ..Default::default()
+                },
+            );
         }
         s
     }
 
     pub fn set(&mut self, group: &str, field: &str, v: FilterValue) {
-        self.groups.entry(group.to_string()).or_default().filters.insert(field.to_string(), v);
+        self.groups
+            .entry(group.to_string())
+            .or_default()
+            .filters
+            .insert(field.to_string(), v);
     }
 
     pub fn get(&self, group: &str, field: &str) -> Option<&FilterValue> {
@@ -367,13 +436,23 @@ impl FilterState {
     /// An enabled weighted-sum group with a ticked row: the site refuses it anonymously ("Query is too
     /// complex"), so it's only for the signed-in Trade site ↗ link.
     pub fn has_weighted_sum(&self) -> bool {
-        self.stats.iter().any(|g| g.enabled && g.kind == StatGroupType::Weight && g.rows.iter().any(|r| r.enabled && !r.ids.is_empty()))
+        self.stats.iter().any(|g| {
+            g.enabled && g.kind == StatGroupType::Weight && g.rows.iter().any(|r| r.enabled && !r.ids.is_empty())
+        })
     }
 
     pub fn is_searchable(&self) -> bool {
         !self.term.trim().is_empty()
-            || self.groups.iter().any(|(id, g)| g.enabled && g.filters.iter().any(|(f, v)| v.active() && !(id == "trade_filters" && f == "collapse")))
-            || self.stats.iter().any(|g| g.enabled && g.rows.iter().any(|r| r.enabled && !r.ids.is_empty()))
+            || self.groups.iter().any(|(id, g)| {
+                g.enabled
+                    && g.filters
+                        .iter()
+                        .any(|(f, v)| v.active() && !(id == "trade_filters" && f == "collapse"))
+            })
+            || self
+                .stats
+                .iter()
+                .any(|g| g.enabled && g.rows.iter().any(|r| r.enabled && !r.ids.is_empty()))
     }
 }
 
@@ -393,7 +472,11 @@ fn range(min: Option<f64>, max: Option<f64>) -> Map<String, Value> {
 fn row_filters(r: &StatRow, weight: bool) -> Vec<Value> {
     let mut value = Map::new();
     if !r.option {
-        let (lo, hi) = if r.negated { (r.max.map(|v| -v), r.min.map(|v| -v)) } else { (r.min, r.max) };
+        let (lo, hi) = if r.negated {
+            (r.max.map(|v| -v), r.min.map(|v| -v))
+        } else {
+            (r.min, r.max)
+        };
         value = range(lo, hi);
     }
     if weight {
@@ -401,7 +484,13 @@ fn row_filters(r: &StatRow, weight: bool) -> Vec<Value> {
     }
     r.ids
         .iter()
-        .map(|id| if value.is_empty() { json!({ "id": id }) } else { json!({ "id": id, "value": value }) })
+        .map(|id| {
+            if value.is_empty() {
+                json!({ "id": id })
+            } else {
+                json!({ "id": id, "value": value })
+            }
+        })
         .collect()
 }
 
@@ -415,10 +504,16 @@ fn merge_same_id(filters: Vec<Value>) -> (Vec<Value>, usize) {
     for f in filters {
         let id = f.get("id").and_then(Value::as_str).map(str::to_string);
         let min = f.get("value").and_then(|v| v.get("min")).and_then(Value::as_f64);
-        let plain = f.get("value").and_then(Value::as_object).is_some_and(|v| v.keys().all(|k| k == "min"));
+        let plain = f
+            .get("value")
+            .and_then(Value::as_object)
+            .is_some_and(|v| v.keys().all(|k| k == "min"));
         if let (Some(id), Some(min), true) = (id.as_deref(), min, plain)
             && let Some(prev) = out.iter_mut().find(|p| {
-                p.get("id").and_then(Value::as_str) == Some(id) && p.get("value").and_then(Value::as_object).is_some_and(|v| v.keys().all(|k| k == "min"))
+                p.get("id").and_then(Value::as_str) == Some(id)
+                    && p.get("value")
+                        .and_then(Value::as_object)
+                        .is_some_and(|v| v.keys().all(|k| k == "min"))
             })
         {
             let sum = prev["value"]["min"].as_f64().unwrap_or(0.0) + min;
@@ -481,15 +576,25 @@ pub fn body(s: &FilterState, items: &[ItemEntry]) -> Value {
                 } else {
                     (rows, Vec::new())
                 };
-                let filters: Vec<Value> = counted.iter().flat_map(|r| row_filters(r, k == StatGroupType::Weight)).collect();
+                let filters: Vec<Value> = counted
+                    .iter()
+                    .flat_map(|r| row_filters(r, k == StatGroupType::Weight))
+                    .collect();
                 // Same-stat lines in a count group: one filter at their total, counted once, so the
                 // group needs one fewer per line folded in (at least 1).
-                let (filters, folded) = if k == StatGroupType::Count { merge_same_id(filters) } else { (filters, 0) };
+                let (filters, folded) = if k == StatGroupType::Count {
+                    merge_same_id(filters)
+                } else {
+                    (filters, 0)
+                };
                 if filters.is_empty() {
                     continue;
                 }
                 let mut grp = json!({ "type": k.name(), "filters": filters });
-                let v = range(g.min.map(|m| if folded > 0 { (m - folded as f64).max(1.0) } else { m }), g.max.map(|m| m - folded as f64));
+                let v = range(
+                    g.min.map(|m| if folded > 0 { (m - folded as f64).max(1.0) } else { m }),
+                    g.max.map(|m| m - folded as f64),
+                );
                 if k.has_group_range() && !v.is_empty() {
                     grp["value"] = Value::Object(v);
                 }
@@ -532,7 +637,14 @@ pub fn body(s: &FilterState, items: &[ItemEntry]) -> Value {
 }
 
 fn fmt_num(v: f64) -> String {
-    if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.2}").trim_end_matches('0').trim_end_matches('.').to_string() }
+    if v.fract() == 0.0 {
+        format!("{v:.0}")
+    } else {
+        format!("{v:.2}")
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
+    }
 }
 
 fn range_text(min: Option<f64>, max: Option<f64>) -> String {
@@ -567,13 +679,31 @@ pub fn describe(s: &FilterState) -> String {
         }
     }
     let plural = |n: usize| if n == 1 { "" } else { "s" };
-    let required: usize = s.stats.iter().filter(|g| g.enabled && (g.kind == StatGroupType::And || g.count_is_all())).map(StatGroup::ticked).sum();
-    let hybrid_if: usize = s.stats.iter().filter(|g| g.enabled && g.kind == StatGroupType::Count && !g.count_is_all()).map(StatGroup::hybrid_extra).sum();
+    let required: usize = s
+        .stats
+        .iter()
+        .filter(|g| g.enabled && (g.kind == StatGroupType::And || g.count_is_all()))
+        .map(StatGroup::ticked)
+        .sum();
+    let hybrid_if: usize = s
+        .stats
+        .iter()
+        .filter(|g| g.enabled && g.kind == StatGroupType::Count && !g.count_is_all())
+        .map(StatGroup::hybrid_extra)
+        .sum();
     if required > 0 {
         parts.push(format!("{required} required stat{}", plural(required)));
     }
-    for g in s.stats.iter().filter(|g| g.enabled && g.kind != StatGroupType::And && !g.count_is_all()) {
-        let n = if g.kind == StatGroupType::Count { g.ticked_mods() } else { g.ticked() };
+    for g in s
+        .stats
+        .iter()
+        .filter(|g| g.enabled && g.kind != StatGroupType::And && !g.count_is_all())
+    {
+        let n = if g.kind == StatGroupType::Count {
+            g.ticked_mods()
+        } else {
+            g.ticked()
+        };
         if n == 0 {
             continue;
         }
@@ -595,5 +725,9 @@ pub fn describe(s: &FilterState) -> String {
     if hybrid_if > 0 {
         parts.push(format!("{hybrid_if} hybrid line{} if present", plural(hybrid_if)));
     }
-    if parts.is_empty() { "everything".into() } else { parts.join(", ") }
+    if parts.is_empty() {
+        "everything".into()
+    } else {
+        parts.join(", ")
+    }
 }

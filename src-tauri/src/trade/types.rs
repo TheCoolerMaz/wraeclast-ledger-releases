@@ -25,7 +25,8 @@ pub enum SearchStatus {
 impl std::str::FromStr for SearchStatus {
     type Err = anyhow::Error;
     fn from_str(s: &str) -> anyhow::Result<Self> {
-        serde_json::from_value(Value::String(s.to_ascii_lowercase())).map_err(|_| anyhow::anyhow!("status: available | securable | online | any"))
+        serde_json::from_value(Value::String(s.to_ascii_lowercase()))
+            .map_err(|_| anyhow::anyhow!("status: available | securable | online | any"))
     }
 }
 
@@ -218,12 +219,22 @@ pub struct CardMod {
 
 /// Mod names behind a line (`mods[].name`), to spot hybrids (one name on several lines).
 fn mod_names(m: &Value) -> Vec<String> {
-    m.get("mods").and_then(Value::as_array).map(|ms| ms.iter().filter_map(|x| x.get("name")?.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    m.get("mods")
+        .and_then(Value::as_array)
+        .map(|ms| {
+            ms.iter()
+                .filter_map(|x| x.get("name")?.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Stat id and tier ranges of a mod line (new response format: `hash`, `mods[].magnitudes`).
 fn mod_ranges(m: &Value) -> (Option<String>, Vec<(f64, f64)>) {
-    let stat = m.get("hash").and_then(Value::as_str).map(|h| h.strip_prefix("stat.").unwrap_or(h).to_string());
+    let stat = m
+        .get("hash")
+        .and_then(Value::as_str)
+        .map(|h| h.strip_prefix("stat.").unwrap_or(h).to_string());
     let mut out = Vec::new();
     if let Some(ms) = m.get("mods").and_then(Value::as_array) {
         for x in ms {
@@ -361,13 +372,25 @@ fn card_line(line: &Value) -> Option<CardLine> {
         for (i, (v, _)) in vals.iter().enumerate() {
             t = t.replace(&format!("{{{i}}}"), v);
         }
-        return Some(CardLine { label: t, value: None, color });
+        return Some(CardLine {
+            label: t,
+            value: None,
+            color,
+        });
     }
     let joined = vals.iter().map(|v| v.0.as_str()).collect::<Vec<_>>().join(", ");
     if mode == 1 {
-        return Some(CardLine { label: format!("{joined} {name}"), value: None, color });
+        return Some(CardLine {
+            label: format!("{joined} {name}"),
+            value: None,
+            color,
+        });
     }
-    Some(CardLine { label: name, value: Some(joined), color })
+    Some(CardLine {
+        label: name,
+        value: Some(joined),
+        color,
+    })
 }
 
 /// Mod tier of the i-th line of a block: new format (`mods[].tier`, EE getTierV2) or the
@@ -375,32 +398,89 @@ fn card_line(line: &Value) -> Option<CardLine> {
 fn mod_tier(m: &Value, i: usize, ext: Option<&Value>, kind: &str) -> Option<String> {
     let join = |ts: Vec<String>| (!ts.is_empty()).then(|| ts.join(" + "));
     if let Some(ms) = m.get("mods").and_then(Value::as_array) {
-        return join(ms.iter().filter_map(|x| x.get("tier").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string)).collect());
+        return join(
+            ms.iter()
+                .filter_map(|x| {
+                    x.get("tier")
+                        .and_then(Value::as_str)
+                        .filter(|t| !t.is_empty())
+                        .map(str::to_string)
+                })
+                .collect(),
+        );
     }
     let ext = ext?;
     let metas = ext.get("mods")?.get(kind)?.as_array()?;
-    let idx = ext.get("hashes")?.get(kind)?.as_array()?.get(i)?.as_array()?.get(1)?.as_array()?;
-    join(idx.iter().filter_map(|n| metas.get(n.as_u64()? as usize)?.get("tier")?.as_str().map(str::to_string)).collect())
+    let idx = ext
+        .get("hashes")?
+        .get(kind)?
+        .as_array()?
+        .get(i)?
+        .as_array()?
+        .get(1)?
+        .as_array()?;
+    join(
+        idx.iter()
+            .filter_map(|n| {
+                metas
+                    .get(n.as_u64()? as usize)?
+                    .get("tier")?
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .collect(),
+    )
 }
 
 pub fn item_card(it: &FetchItem) -> ItemCard {
     let ext = it.extended.as_ref();
-    let lines = |v: &Option<Value>| v.as_ref().and_then(Value::as_array).map(|a| a.iter().filter_map(card_line).collect::<Vec<_>>()).unwrap_or_default();
-    let mut c = ItemCard { icon: it.icon.clone().filter(|u| u.starts_with("https://")), properties: lines(&it.properties), ..Default::default() };
+    let lines = |v: &Option<Value>| {
+        v.as_ref()
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(card_line).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    let mut c = ItemCard {
+        icon: it.icon.clone().filter(|u| u.starts_with("https://")),
+        properties: lines(&it.properties),
+        ..Default::default()
+    };
     let reqs: Vec<(String, String)> = it
         .requirements
         .as_ref()
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|r| Some((strip_markup(r.get("name")?.as_str()?), rich_values(r).first()?.0.clone()))).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|r| {
+                    Some((
+                        strip_markup(r.get("name")?.as_str()?),
+                        rich_values(r).first()?.0.clone(),
+                    ))
+                })
+                .collect()
+        })
         .unwrap_or_default();
     if !reqs.is_empty() {
-        let parts: Vec<String> = reqs.iter().enumerate().map(|(i, (n, v))| if i == 0 && n == "Level" { format!("Level {v}") } else { format!("{v} {n}") }).collect();
+        let parts: Vec<String> = reqs
+            .iter()
+            .enumerate()
+            .map(|(i, (n, v))| {
+                if i == 0 && n == "Level" {
+                    format!("Level {v}")
+                } else {
+                    format!("{v} {n}")
+                }
+            })
+            .collect();
         c.requirements = Some(parts.join(", "));
     }
-    c.granted_skills = lines(&it.granted_skills).into_iter().map(|l| match l.value {
-        Some(v) => format!("{}: {}", l.label, strip_markup(&v)),
-        None => l.label,
-    }).collect();
+    c.granted_skills = lines(&it.granted_skills)
+        .into_iter()
+        .map(|l| match l.value {
+            Some(v) => format!("{}: {}", l.label, strip_markup(&v)),
+            None => l.label,
+        })
+        .collect();
     let mut names: Vec<Vec<String>> = Vec::new();
     for (kind, block) in [
         ("enchant", &it.enchant_mods),
@@ -412,18 +492,31 @@ pub fn item_card(it: &FetchItem) -> ItemCard {
         ("desecrated", &it.desecrated_mods),
         ("mutated", &it.mutated_mods),
     ] {
-        let Some(arr) = block.as_ref().and_then(Value::as_array) else { continue };
+        let Some(arr) = block.as_ref().and_then(Value::as_array) else {
+            continue;
+        };
         for (i, m) in arr.iter().enumerate() {
             let text = match m {
                 Value::String(t) => t.clone(),
-                _ => m.get("description").and_then(Value::as_str).unwrap_or_default().to_string(),
+                _ => m
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
             };
             if text.is_empty() {
                 continue;
             }
             let (stat, magnitudes) = mod_ranges(m);
             names.push(mod_names(m));
-            c.mods.push(CardMod { kind, text: strip_markup(&text), tier: mod_tier(m, i, ext, kind), stat, magnitudes, hybrid: false });
+            c.mods.push(CardMod {
+                kind,
+                text: strip_markup(&text),
+                tier: mod_tier(m, i, ext, kind),
+                stat,
+                magnitudes,
+                hybrid: false,
+            });
         }
     }
     if let Some(arr) = it.veiled_mods.as_ref().and_then(Value::as_array) {
@@ -440,20 +533,45 @@ pub fn item_card(it: &FetchItem) -> ItemCard {
                 "Modifier"
             };
             names.push(Vec::new());
-            c.mods.push(CardMod { kind: "desecrated", text: format!("Unrevealed Desecrated {side}"), tier: None, stat: None, magnitudes: Vec::new(), hybrid: false });
+            c.mods.push(CardMod {
+                kind: "desecrated",
+                text: format!("Unrevealed Desecrated {side}"),
+                tier: None,
+                stat: None,
+                magnitudes: Vec::new(),
+                hybrid: false,
+            });
         }
         if !arr.is_empty() {
             c.tags.push("Unrevealed".into());
         }
     }
     for i in 0..c.mods.len() {
-        c.mods[i].hybrid = names[i].iter().any(|n| names.iter().enumerate().any(|(j, o)| j != i && o.contains(n)));
+        c.mods[i].hybrid = names[i]
+            .iter()
+            .any(|n| names.iter().enumerate().any(|(j, o)| j != i && o.contains(n)));
     }
     let num = |k: &str| ext.and_then(|e| e.get(k)).and_then(Value::as_f64);
     (c.dps, c.pdps, c.edps) = (num("dps"), num("pdps"), num("edps"));
     (c.ar, c.ev, c.es, c.ward) = (num("ar"), num("ev"), num("es"), num("ward"));
-    c.sockets = it.sockets.as_ref().and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
-    c.socketed = it.socketed_items.as_ref().and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.get("typeLine").and_then(Value::as_str)).filter(|n| !n.is_empty()).map(String::from).collect()).unwrap_or_default();
+    c.sockets = it
+        .sockets
+        .as_ref()
+        .and_then(Value::as_array)
+        .map(|a| a.len())
+        .unwrap_or(0);
+    c.socketed = it
+        .socketed_items
+        .as_ref()
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.get("typeLine").and_then(Value::as_str))
+                .filter(|n| !n.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
     if !it.identified {
         c.tags.push(match it.unidentified_tier {
             Some(t) => format!("Unidentified (Tier {t})"),
@@ -490,7 +608,10 @@ fn item_class(it: &FetchItem) -> Option<String> {
         "Tablet" => "Tablet".to_string(),
         o => format!("{o}s"),
     };
-    super::item::ITEM_CLASSES.iter().any(|(k, _)| *k == many).then_some(many)
+    super::item::ITEM_CLASSES
+        .iter()
+        .any(|(k, _)| *k == many)
+        .then_some(many)
 }
 
 /// A listing as the game's plain Ctrl+C text (what the item card shows, in the game's sections and
@@ -525,11 +646,18 @@ pub fn item_text(it: &FetchItem, c: &ItemCard) -> String {
         7 => " (chaos)",
         _ => "",
     };
-    let mut props: Vec<String> = c.properties.iter().map(|p| match &p.value {
-        Some(v) => format!("{}: {v}{}", p.label, mark(p.color)),
-        None => p.label.clone(),
-    }).collect();
-    if let Some(n) = it.stack_size.filter(|_| !props.iter().any(|p| p.starts_with("Stack Size"))) {
+    let mut props: Vec<String> = c
+        .properties
+        .iter()
+        .map(|p| match &p.value {
+            Some(v) => format!("{}: {v}{}", p.label, mark(p.color)),
+            None => p.label.clone(),
+        })
+        .collect();
+    if let Some(n) = it
+        .stack_size
+        .filter(|_| !props.iter().any(|p| p.starts_with("Stack Size")))
+    {
         props.insert(0, format!("Stack Size: {n}"));
     }
     secs.push(props);
@@ -549,7 +677,9 @@ pub fn item_text(it: &FetchItem, c: &ItemCard) -> String {
                     return format!("Desecrated {side}");
                 }
                 match m.kind {
-                    "enchant" | "rune" | "implicit" | "fractured" | "crafted" | "desecrated" => format!("{} ({})", m.text, m.kind),
+                    "enchant" | "rune" | "implicit" | "fractured" | "crafted" | "desecrated" => {
+                        format!("{} ({})", m.text, m.kind)
+                    }
                     _ => m.text.clone(),
                 }
             })
@@ -558,7 +688,18 @@ pub fn item_text(it: &FetchItem, c: &ItemCard) -> String {
     secs.push(block(&["enchant"]));
     secs.push(block(&["rune"]));
     secs.push(block(&["implicit"]));
-    secs.push(c.granted_skills.iter().map(|g| if g.starts_with("Grants Skill") { g.clone() } else { format!("Grants Skill: {g}") }).collect());
+    secs.push(
+        c.granted_skills
+            .iter()
+            .map(|g| {
+                if g.starts_with("Grants Skill") {
+                    g.clone()
+                } else {
+                    format!("Grants Skill: {g}")
+                }
+            })
+            .collect(),
+    );
     secs.push(block(&["fractured", "explicit", "crafted", "desecrated", "mutated"]));
     for t in &c.tags {
         if t != "Unrevealed" {
@@ -571,7 +712,11 @@ pub fn item_text(it: &FetchItem, c: &ItemCard) -> String {
     if let Some(n) = it.note.as_ref().filter(|n| !n.is_empty()) {
         secs.push(vec![format!("Note: {n}")]);
     }
-    let secs: Vec<String> = secs.into_iter().filter(|s| !s.is_empty()).map(|s| s.join("\n")).collect();
+    let secs: Vec<String> = secs
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.join("\n"))
+        .collect();
     secs.join("\n--------\n") + "\n"
 }
 

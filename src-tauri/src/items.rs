@@ -41,7 +41,6 @@ struct BaseProps {
     stack_size: Option<i64>,
 }
 
-
 pub struct Downloads {
     pub base_items_json: String,
     pub base_item_types_csv: String,
@@ -93,7 +92,11 @@ fn rows(csv_text: &str, cols: &[&str]) -> Result<Vec<Vec<String>>> {
     let h = rd.headers()?.clone();
     let idx: Vec<usize> = cols
         .iter()
-        .map(|c| h.iter().position(|x| x == *c).with_context(|| format!("missing column {c}")))
+        .map(|c| {
+            h.iter()
+                .position(|x| x == *c)
+                .with_context(|| format!("missing column {c}"))
+        })
         .collect::<Result<_>>()?;
     let mut out = Vec::new();
     for rec in rd.records() {
@@ -104,7 +107,10 @@ fn rows(csv_text: &str, cols: &[&str]) -> Result<Vec<Vec<String>>> {
 }
 
 fn base_ids(d: &Downloads) -> Result<Vec<String>> {
-    Ok(rows(&d.base_item_types_csv, &["Id"])?.into_iter().map(|mut r| r.remove(0)).collect())
+    Ok(rows(&d.base_item_types_csv, &["Id"])?
+        .into_iter()
+        .map(|mut r| r.remove(0))
+        .collect())
 }
 
 /// meta path -> vendor gold `Cost` from `GoldBaseTypePrices`.
@@ -124,14 +130,32 @@ pub fn parse_vendor_gold(d: &Downloads) -> Result<HashMap<String, i64>> {
 /// Category/SubCategory are row indexes into CurrencyExchangeCategories.
 pub fn parse_exchange(d: &Downloads) -> Result<HashMap<String, ExchangeInfo>> {
     let ids = base_ids(d)?;
-    let cats: Vec<String> = rows(&d.categories_csv, &["Name"])?.into_iter().map(|mut r| r.remove(0)).collect();
-    let cat = |v: &str| v.parse::<usize>().ok().and_then(|i| cats.get(i)).filter(|s| !s.is_empty()).cloned();
+    let cats: Vec<String> = rows(&d.categories_csv, &["Name"])?
+        .into_iter()
+        .map(|mut r| r.remove(0))
+        .collect();
+    let cat = |v: &str| {
+        v.parse::<usize>()
+            .ok()
+            .and_then(|i| cats.get(i))
+            .filter(|s| !s.is_empty())
+            .cloned()
+    };
     let mut out = HashMap::new();
-    for r in rows(&d.currency_exchange_csv, &["Item", "GoldPurchaseFee", "Category", "SubCategory"])? {
-        let Some(meta) = r[0].parse::<usize>().ok().and_then(|i| ids.get(i)) else { continue };
+    for r in rows(
+        &d.currency_exchange_csv,
+        &["Item", "GoldPurchaseFee", "Category", "SubCategory"],
+    )? {
+        let Some(meta) = r[0].parse::<usize>().ok().and_then(|i| ids.get(i)) else {
+            continue;
+        };
         out.insert(
             meta.clone(),
-            ExchangeInfo { gold_fee: r[1].parse().ok(), category: cat(&r[2]), subcategory: cat(&r[3]) },
+            ExchangeInfo {
+                gold_fee: r[1].parse().ok(),
+                category: cat(&r[2]),
+                subcategory: cat(&r[3]),
+            },
         );
     }
     Ok(out)
@@ -149,7 +173,11 @@ pub const RETRY_NEVER_SECS: i64 = 10 * 60;
 
 /// Seconds a failed refresh waits before the next try.
 pub fn retry_secs(conn: &Connection) -> Result<i64> {
-    Ok(if db::kv_get(conn, "base_items_fetched_at")?.is_some() { RETRY_SECS } else { RETRY_NEVER_SECS })
+    Ok(if db::kv_get(conn, "base_items_fetched_at")?.is_some() {
+        RETRY_SECS
+    } else {
+        RETRY_NEVER_SECS
+    })
 }
 
 fn needs_refresh_at(conn: &Connection, now: i64) -> Result<bool> {
@@ -175,7 +203,16 @@ struct Snapshot {
     made: i64,
     /// meta, name, item_class, stack_size, gold_fee, vendor_gold, category, subcategory
     #[allow(clippy::type_complexity)]
-    items: Vec<(String, Option<String>, Option<String>, Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<String>)>,
+    items: Vec<(
+        String,
+        Option<String>,
+        Option<String>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+    )>,
 }
 
 /// The bundled copy's date (unix seconds) once it has been written to this DB.
@@ -218,8 +255,16 @@ pub fn snapshot_json(d: &Downloads) -> Result<String> {
     let items: HashMap<String, BaseItem> = serde_json::from_str(&d.base_items_json)?;
     let fees = parse_exchange(d)?;
     let vendor = parse_vendor_gold(d)?;
-    anyhow::ensure!(fees.values().filter(|f| f.gold_fee.is_some()).count() >= 100, "exchange export looks wrong: only {} rows", fees.len());
-    anyhow::ensure!(vendor.len() >= 100, "vendor gold export looks wrong: only {} rows", vendor.len());
+    anyhow::ensure!(
+        fees.values().filter(|f| f.gold_fee.is_some()).count() >= 100,
+        "exchange export looks wrong: only {} rows",
+        fees.len()
+    );
+    anyhow::ensure!(
+        vendor.len() >= 100,
+        "vendor gold export looks wrong: only {} rows",
+        vendor.len()
+    );
     let mut metas: Vec<&String> = fees.keys().chain(vendor.keys()).collect();
     metas.sort();
     metas.dedup();
@@ -241,7 +286,10 @@ pub fn snapshot_json(d: &Downloads) -> Result<String> {
         })
         .collect();
     // One item per line: a regenerated copy diffs readably.
-    let snap = Snapshot { made: crate::cx::now(), items: rows };
+    let snap = Snapshot {
+        made: crate::cx::now(),
+        items: rows,
+    };
     let mut out = format!("{{\"made\": {},\n\"items\": [\n", snap.made);
     for (i, r) in snap.items.iter().enumerate() {
         out.push_str(&serde_json::to_string(r)?);

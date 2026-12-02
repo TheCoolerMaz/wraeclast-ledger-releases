@@ -8,7 +8,7 @@
 //! the next send, never a history; a same-named file we didn't write is never replaced), only into a folder named `BuildPlanner`, nothing else of the game's is read or
 //! written.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -34,7 +34,11 @@ fn candidates() -> Vec<PathBuf> {
     }
     if let Some(h) = dirs::home_dir() {
         let mut libraries: Vec<PathBuf> = Vec::new();
-        for steam in [".local/share/Steam", ".steam/steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam"] {
+        for steam in [
+            ".local/share/Steam",
+            ".steam/steam",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+        ] {
             let root = h.join(steam);
             libraries.push(root.clone());
             if let Ok(vdf) = std::fs::read_to_string(root.join("steamapps").join("libraryfolders.vdf")) {
@@ -43,7 +47,9 @@ fn candidates() -> Vec<PathBuf> {
         }
         let mut seen = std::collections::HashSet::new();
         for lib in libraries {
-            let p = lib.join("steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents").join(&tail);
+            let p = lib
+                .join("steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents")
+                .join(&tail);
             if seen.insert(p.clone()) {
                 out.push(p);
             }
@@ -86,7 +92,10 @@ pub fn write(dir: &Path, build: &Value) -> Result<PathBuf> {
         bail!("{} isn't the game's BuildPlanner folder", dir.display());
     }
     if !dir.is_dir() {
-        bail!("{} doesn't exist (start Path of Exile 2 once, or pick the folder)", dir.display());
+        bail!(
+            "{} doesn't exist (start Path of Exile 2 once, or pick the folder)",
+            dir.display()
+        );
     }
     let name = build.get("name").and_then(Value::as_str).unwrap_or(DEFAULT_NAME);
     if build.get("passives").and_then(Value::as_array).is_none() {
@@ -95,9 +104,15 @@ pub fn write(dir: &Path, build: &Value) -> Result<PathBuf> {
     let path = dir.join(file_name(name));
     // named after the character, the file could be one the player made: replace only our own
     if let Ok(old) = std::fs::read(&path) {
-        let ours = serde_json::from_slice::<Value>(&old).ok().and_then(|v| v.get("author").and_then(Value::as_str).map(|a| a == AUTHOR)).unwrap_or(false);
+        let ours = serde_json::from_slice::<Value>(&old)
+            .ok()
+            .and_then(|v| v.get("author").and_then(Value::as_str).map(|a| a == AUTHOR))
+            .unwrap_or(false);
         if !ours {
-            bail!("{} is already there and wasn't written by Wraeclast Ledger: rename or move it first", path.display());
+            bail!(
+                "{} is already there and wasn't written by Wraeclast Ledger: rename or move it first",
+                path.display()
+            );
         }
     }
     let tmp = dir.join(".wraeclast-ledger.tmp");

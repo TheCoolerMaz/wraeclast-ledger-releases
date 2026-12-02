@@ -90,9 +90,19 @@ fn auto_range(name: &str, main: Option<&str>, used: &BTreeMap<String, i64>) -> (
     if main == Some(name) {
         (Range::Start, "the main league")
     } else if used.contains_key(name) {
-        (Range::Hours { hours: HISTORY_DAYS * 24 }, "shown in the last 7 days")
+        (
+            Range::Hours {
+                hours: HISTORY_DAYS * 24,
+            },
+            "shown in the last 7 days",
+        )
     } else if used.is_empty() {
-        (Range::Hours { hours: HISTORY_DAYS * 24 }, "no league shown yet")
+        (
+            Range::Hours {
+                hours: HISTORY_DAYS * 24,
+            },
+            "no league shown yet",
+        )
     } else {
         (Range::Hours { hours: OTHER_LEAGUE_H }, "not shown in the last 7 days")
     }
@@ -112,7 +122,12 @@ fn effective_ranges(conn: &Connection) -> Result<Vec<(crate::query::LeagueInfo, 
         .into_iter()
         .map(|l| {
             let (auto, auto_why) = auto_range(&l.name, main.as_deref(), &used);
-            let r = LeagueRange { name: l.name.clone(), set: set.get(&l.name).copied(), auto, auto_why };
+            let r = LeagueRange {
+                name: l.name.clone(),
+                set: set.get(&l.name).copied(),
+                auto,
+                auto_why,
+            };
             (l, r)
         })
         .collect())
@@ -148,7 +163,10 @@ pub fn set_league_range(conn: &Connection, league: &str, range: Option<Range>) -
 /// least the rolling window from `window_start` (every page holds every league). A new main league (the
 /// next one's launch) is inside the window, so the old league's older hours go unless it's set to keep them.
 pub fn history_floor(conn: &Connection, window_start: i64, latest: i64) -> Result<Floor> {
-    let only_window = Floor { keep_from: window_start, extend: None };
+    let only_window = Floor {
+        keep_from: window_start,
+        extend: None,
+    };
     let oldest: Option<i64> = conn.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?;
     let Some(oldest) = oldest else { return Ok(only_window) };
     let mut keep_from = window_start;
@@ -168,11 +186,17 @@ pub fn history_floor(conn: &Connection, window_start: i64, latest: i64) -> Resul
         }
     }
     if unfinished.is_empty() {
-        return Ok(Floor { keep_from, extend: None });
+        return Ok(Floor {
+            keep_from,
+            extend: None,
+        });
     }
     let available: Option<i64> = db::kv_get(conn, KV_OLDEST_AVAILABLE)?.and_then(|v| v.parse().ok());
     let lowest = (latest - (MAX_HISTORY_DAYS * 24 - 1) * 3600).max(available.unwrap_or(i64::MIN));
-    Ok(Floor { keep_from, extend: (oldest > lowest).then_some((unfinished, lowest)) })
+    Ok(Floor {
+        keep_from,
+        extend: (oldest > lowest).then_some((unfinished, lowest)),
+    })
 }
 
 /// Hours kept by a league not shown lately and not set otherwise (`auto_range`).
@@ -188,7 +212,9 @@ const KV_RANGES: &str = "ingest.league_ranges";
 const KV_TRIMMED_OLD: &str = "ingest.leagues_trimmed";
 
 fn kv_json<T: serde::de::DeserializeOwned + Default>(conn: &Connection, k: &str) -> Result<T> {
-    Ok(db::kv_get(conn, k)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
+    Ok(db::kv_get(conn, k)?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default())
 }
 
 fn latest_ingested(conn: &Connection) -> Result<Option<i64>> {
@@ -233,7 +259,9 @@ pub fn note_league_in_use(conn: &Connection, league: &str) -> Result<bool> {
 /// keeps the other leagues' rows as they were). True when any were.
 pub fn restore_trimmed(conn: &Connection) -> Result<bool> {
     let mut trimmed = trimmed_to(conn)?;
-    let Some(latest) = latest_ingested(conn)? else { return Ok(false) };
+    let Some(latest) = latest_ingested(conn)? else {
+        return Ok(false);
+    };
     let oldest: i64 = conn.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?;
     let ranges = effective_ranges(conn)?;
     let (mut any, mut changed) = (false, false);
@@ -245,7 +273,9 @@ pub fn restore_trimmed(conn: &Connection) -> Result<bool> {
             continue;
         }
         // A league no longer listed (no hours left) only comes back with new hours.
-        let Some((_, r)) = ranges.iter().find(|(l, _)| l.name == name) else { continue };
+        let Some((_, r)) = ranges.iter().find(|(l, _)| l.name == name) else {
+            continue;
+        };
         let from = match r.range() {
             Range::Hours { hours } => latest - (hours - 1) * 3600,
             Range::Start => oldest,
@@ -253,7 +283,10 @@ pub fn restore_trimmed(conn: &Connection) -> Result<bool> {
         if from > to {
             continue;
         }
-        any |= conn.execute("DELETE FROM ingest_hour WHERE hour >= ?1 AND hour <= ?2", [from.max(oldest), to])? > 0;
+        any |= conn.execute(
+            "DELETE FROM ingest_hour WHERE hour >= ?1 AND hour <= ?2",
+            [from.max(oldest), to],
+        )? > 0;
         trimmed.remove(&name);
         changed = true;
     }
@@ -273,7 +306,10 @@ pub fn trim_leagues(conn: &mut Connection, latest: i64) -> Result<usize> {
     for (l, r) in &ranges {
         let Range::Hours { hours } = r.range() else { continue };
         let from = latest - (hours - 1) * 3600;
-        let k = tx.execute("DELETE FROM cx_hour WHERE league = ?1 AND hour < ?2", rusqlite::params![l.id, from])?;
+        let k = tx.execute(
+            "DELETE FROM cx_hour WHERE league = ?1 AND hour < ?2",
+            rusqlite::params![l.id, from],
+        )?;
         if k > 0 {
             let t = trimmed.entry(l.name.clone()).or_insert(i64::MIN);
             *t = (*t).max(from - 3600);
@@ -291,7 +327,11 @@ pub fn trim_leagues(conn: &mut Connection, latest: i64) -> Result<usize> {
 const FLUSH_HOURS: usize = 24;
 const FLUSH_EVERY: Duration = Duration::from_secs(5);
 
-pub async fn sync(conn: &Mutex<Connection>, client: &Client, mut on_progress: impl FnMut(&Progress)) -> Result<Progress> {
+pub async fn sync(
+    conn: &Mutex<Connection>,
+    client: &Client,
+    mut on_progress: impl FnMut(&Progress),
+) -> Result<Progress> {
     // Item names first (cheap no-op when fresh). A failure here (repoe-fork down, or its export
     // changed with a patch) must not stop the price sync: note it, keep the old item data, and
     // try again after `items::retry_secs`. A DB that never had item data gets the bundled copy first, so a
@@ -334,14 +374,28 @@ pub async fn sync(conn: &Mutex<Connection>, client: &Client, mut on_progress: im
     }
     // Hours below the oldest stored one are the older-history phase's (budgeted, below), also when a
     // league kept back to its start keeps rows under it while its pages are fetched again.
-    let oldest: i64 = db_call(conn, |c| Ok(c.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get::<_, Option<i64>>(0))?))?.unwrap_or(latest);
+    let oldest: i64 = db_call(conn, |c| {
+        Ok(c.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get::<_, Option<i64>>(0))?)
+    })?
+    .unwrap_or(latest);
     let start = floor.keep_from.max(oldest.min(window_start));
 
     let have = db_call(conn, |c| db::fetched_hours(c, start, latest))?;
     let mut missing: Vec<i64> = (start..=latest).step_by(3600).filter(|h| !have.contains(h)).collect();
     missing.reverse();
 
-    let mut p = Progress { done: 0, total: missing.len(), hour: latest, start, latest, items_error, changed, older: false, more: false, stored };
+    let mut p = Progress {
+        done: 0,
+        total: missing.len(),
+        hour: latest,
+        start,
+        latest,
+        items_error,
+        changed,
+        older: false,
+        more: false,
+        stored,
+    };
     on_progress(&p);
     // Fetched pages wait here and are committed together (`cx::store_pages`), the lock held only
     // for the commit.
@@ -375,7 +429,9 @@ pub async fn sync(conn: &Mutex<Connection>, client: &Client, mut on_progress: im
                 last_err = Some(e.context(format!("hour {h}")));
                 if in_row >= 3 {
                     flush(&mut batch, &mut ids, &mut p)?;
-                    return Err(last_err.unwrap().context("3 hours in a row couldn't be fetched: sync stopped"));
+                    return Err(last_err
+                        .unwrap()
+                        .context("3 hours in a row couldn't be fetched: sync stopped"));
                 }
             }
         }
@@ -395,13 +451,20 @@ pub async fn sync(conn: &Mutex<Connection>, client: &Client, mut on_progress: im
     {
         p.older = true;
         let began = std::time::Instant::now();
-        let mut oldest: i64 = db_call(conn, |c| Ok(c.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?))?;
+        let mut oldest: i64 = db_call(conn, |c| {
+            Ok(c.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?)
+        })?;
         // Each league's first hour so far: all their starts are reached `PRE_LEAGUE_H` hours below the
         // lowest of them.
         let mut first: BTreeMap<String, i64> = BTreeMap::new();
         for league in leagues {
             let f = db_call(conn, |c| {
-                Ok(c.query_row("SELECT min(c.hour) FROM cx_hour c JOIN league l ON l.id = c.league WHERE l.name = ?1", [&league], |r| r.get::<_, Option<i64>>(0))?.unwrap_or(oldest))
+                Ok(c.query_row(
+                    "SELECT min(c.hour) FROM cx_hour c JOIN league l ON l.id = c.league WHERE l.name = ?1",
+                    [&league],
+                    |r| r.get::<_, Option<i64>>(0),
+                )?
+                .unwrap_or(oldest))
             })?;
             first.insert(league, f);
         }
@@ -438,7 +501,9 @@ pub async fn sync(conn: &Mutex<Connection>, client: &Client, mut on_progress: im
                     in_row += 1;
                     if in_row >= 3 {
                         flush(&mut batch, &mut ids, &mut p)?;
-                        return Err(e.context(format!("hour {h}: 3 older hours in a row couldn't be fetched: sync stopped (the next sync goes on)")));
+                        return Err(e.context(format!(
+                            "hour {h}: 3 older hours in a row couldn't be fetched: sync stopped (the next sync goes on)"
+                        )));
                     }
                     // Skipped: inside the kept span from now on, so the next sync's catch-up fetches it.
                     failed += 1;
@@ -467,7 +532,9 @@ pub async fn sync(conn: &Mutex<Connection>, client: &Client, mut on_progress: im
         let _ = db_call(conn, |c| Ok(c.execute_batch("PRAGMA optimize=0x10002")?));
     }
     if let Some(e) = last_err {
-        return Err(e.context(format!("{failed} hour(s) couldn't be fetched (the rest synced; the next sync tries them again)")));
+        return Err(e.context(format!(
+            "{failed} hour(s) couldn't be fetched (the rest synced; the next sync tries them again)"
+        )));
     }
     Ok(p)
 }

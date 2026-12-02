@@ -8,9 +8,8 @@ The Craft tab's mod pools come from poe2db's item-class pages
 outcomes, Liquid Emotions. Pages are downloaded on a click (5 s apart, at most weekly each) and
 cached locally; no code is taken from the site.
 Thanks to its authors;
-the simulation rules in `src/craftSim.ts` are this project's own. Base types (tags, properties,
-drop levels) come from repoe-fork's `base_items.json` (https://repoe-fork.github.io/poe2/), and the tablet mods
-and their spawn weights in `src/tabletMods.ts` from its `mods.json` (`scripts/tablet-mods.py`).
+the simulation rules in `src/tabs/craft/craftSim.ts` are this project's own. Base types (tags, properties,
+drop levels) come from repoe-fork's `base_items.json` (https://repoe-fork.github.io/poe2/).
 The item data bundled into the app for networks that can't reach repoe-fork
 (`src-tauri/data/items-snapshot.json`: names, classes, stack sizes, exchange gold fees and categories, vendor gold) is
 derived from its `base_items.json` and its dat-export CSVs (`ledger items-snapshot`).
@@ -128,7 +127,7 @@ with LuaJIT's `COPYRIGHT` beside it (`LICENSE-LuaJIT`).
 
 ## TradingView Lightweight Charts
 
-The Market tab's chart (`src/PriceChart.tsx`) is TradingView Lightweight Charts™
+The Market tab's chart (`src/tabs/market/PriceChart.tsx`) is TradingView Lightweight Charts™
 (`lightweight-charts`, https://github.com/tradingview/lightweight-charts), Copyright 2023 TradingView, Inc., under the
 Apache License 2.0; it incorporates parts of tslib, (c) Microsoft Corporation, under the BSD Zero Clause License. Its
 licence asks that TradingView be named as the product creator with a link to https://www.tradingview.com/ where users
@@ -156,8 +155,8 @@ License 1.1:
 Numbers, rules and ideas the app rests on that come from other people's work. The app describes what each figure is
 (a counted sample, unconfirmed, …) but doesn't name or link its source.
 
-- **Search strings** (Craft › Search strings, `src/searchRegex.ts`): the idea of a regex generator comes from poe2.re
+- **Search strings** (Craft › Search strings, `src/tabs/craft/search/searchRegex.ts`): the idea of a regex generator comes from poe2.re
   (https://poe2.re), Exile-UI and ExileCompass; the engine is this project's own. The search box's syntax is from
   Boostmatch, saif3r's forum guide and Maxroll.
-- **Emulator rules** (`src/craftSim.ts`): Liquid Emotions on jewels and the 1–5% catalyst figure come from community
+- **Emulator rules** (`src/tabs/craft/craftSim.ts`): Liquid Emotions on jewels and the 1–5% catalyst figure come from community
   crafting guides.

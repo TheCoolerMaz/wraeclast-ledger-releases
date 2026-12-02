@@ -62,7 +62,12 @@ struct Limit {
 
 impl Limit {
     fn new(max: u32, window_s: u64) -> Self {
-        Self { max, window_s, stack: Vec::new(), padded: false }
+        Self {
+            max,
+            window_s,
+            stack: Vec::new(),
+            padded: false,
+        }
     }
     fn prune(&mut self, now: Instant) {
         self.stack.retain(|&t| t > now);
@@ -75,7 +80,11 @@ impl Limit {
         LimitView {
             max: self.max,
             window_s: self.window_s,
-            server_window_s: if self.padded { self.window_s - LATENCY_PAD_S } else { self.window_s },
+            server_window_s: if self.padded {
+                self.window_s - LATENCY_PAD_S
+            } else {
+                self.window_s
+            },
             used: self.stack.len(),
         }
     }
@@ -108,7 +117,11 @@ struct PolicyState {
 
 impl Default for PolicyState {
     fn default() -> Self {
-        Self { limits: vec![Limit::new(INITIAL.0, INITIAL.1)], block: None, last_headers: Vec::new() }
+        Self {
+            limits: vec![Limit::new(INITIAL.0, INITIAL.1)],
+            block: None,
+            last_headers: Vec::new(),
+        }
     }
 }
 
@@ -118,7 +131,11 @@ pub enum Refused {
     /// Would have to wait this long (≥ `MAX_INLINE_WAIT`).
     Wait { policy: Policy, wait: Duration },
     /// Blocked (429, penalty, 403) until `until_unix`.
-    Blocked { policy: Policy, until_unix: i64, reason: String },
+    Blocked {
+        policy: Policy,
+        until_unix: i64,
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for Refused {
@@ -130,8 +147,17 @@ impl std::fmt::Display for Refused {
                 policy.name(),
                 wait.as_secs_f64().ceil() as u64
             ),
-            Refused::Blocked { policy, until_unix, reason } => {
-                write!(f, "Trade {} blocked until {} ({reason}).", policy.name(), fmt_utc_hm(*until_unix))
+            Refused::Blocked {
+                policy,
+                until_unix,
+                reason,
+            } => {
+                write!(
+                    f,
+                    "Trade {} blocked until {} ({reason}).",
+                    policy.name(),
+                    fmt_utc_hm(*until_unix)
+                )
             }
         }
     }
@@ -228,7 +254,11 @@ impl Limiter {
         for &p in ps {
             match self.status(p, now) {
                 Err((until, reason)) => {
-                    return Err(Refused::Blocked { policy: p, until_unix: unix_at(now, wall, until), reason });
+                    return Err(Refused::Blocked {
+                        policy: p,
+                        until_unix: unix_at(now, wall, until),
+                        reason,
+                    });
                 }
                 Ok(wait) if wait >= MAX_INLINE_WAIT => return Err(Refused::Wait { policy: p, wait }),
                 Ok(_) => {}
@@ -264,7 +294,9 @@ impl Limiter {
         let mut server: Vec<ServerLimit> = Vec::new();
         for rule in rules.split(',').map(str::trim).filter(|r| !r.is_empty()) {
             let key = format!("x-rate-limit-{}", rule.to_ascii_lowercase());
-            let (Some(lim), Some(state)) = (get(&key), get(&format!("{key}-state"))) else { continue };
+            let (Some(lim), Some(state)) = (get(&key), get(&format!("{key}-state"))) else {
+                continue;
+            };
             raw.push((key.clone(), lim.clone()));
             raw.push((format!("{key}-state"), state.clone()));
             let states: Vec<&str> = state.split(',').collect();
@@ -291,11 +323,15 @@ impl Limiter {
             return; // malformed: keep what we have
         }
         // Drop limits the server no longer lists (EE: "destroy").
-        st.limits.retain(|l| server.iter().any(|s| s.max == l.max && s.window_s == l.window_s));
+        st.limits
+            .retain(|l| server.iter().any(|s| s.max == l.max && s.window_s == l.window_s));
         // Existing: if the server counts more hits, record the difference (EE: "bursting").
         for l in &mut st.limits {
             l.prune(now);
-            let s = server.iter().find(|s| s.max == l.max && s.window_s == l.window_s).unwrap();
+            let s = server
+                .iter()
+                .find(|s| s.max == l.max && s.window_s == l.window_s)
+                .unwrap();
             let delta = (s.hits as usize).saturating_sub(l.stack.len());
             for _ in 0..delta.min(l.available()) {
                 l.borrow(now);
@@ -313,13 +349,20 @@ impl Limiter {
             }
         }
         if let Some(active) = server.iter().map(|s| s.active_s).max().filter(|&a| a > 0) {
-            Self::block_one(st, now + Duration::from_secs(active), "active rate-limit penalty from the site");
+            Self::block_one(
+                st,
+                now + Duration::from_secs(active),
+                "active rate-limit penalty from the site",
+            );
         }
     }
 
     fn block_one(st: &mut PolicyState, until: Instant, reason: &str) {
         if st.block.as_ref().is_none_or(|b| b.until < until) {
-            st.block = Some(Block { until, reason: reason.into() });
+            st.block = Some(Block {
+                until,
+                reason: reason.into(),
+            });
         }
     }
 
@@ -348,7 +391,15 @@ impl Limiter {
         }
         let ours = st.limits.iter().map(Limit::view).collect();
         let body: String = body.trim().chars().take(300).collect();
-        self.last_429.insert(p, Last429 { at_unix: unix_at(now, wall, now), headers, body, ours });
+        self.last_429.insert(
+            p,
+            Last429 {
+                at_unix: unix_at(now, wall, now),
+                headers,
+                body,
+                ours,
+            },
+        );
     }
 
     pub fn snapshot(&mut self, now: Instant, wall: SystemTime) -> Vec<PolicyView> {

@@ -78,12 +78,24 @@ impl Kind {
 /// answer that is a stub or a new layout is refused here instead of replacing the cached copy.
 pub fn check(k: Kind, body: &str) -> Result<usize> {
     let v: serde_json::Value = serde_json::from_str(body).context("static data is not JSON")?;
-    let groups = v.get("result").and_then(|r| r.as_array()).context("static data has no result array")?;
+    let groups = v
+        .get("result")
+        .and_then(|r| r.as_array())
+        .context("static data has no result array")?;
     let n = match k {
         Kind::Filters => groups.len(),
-        _ => groups.iter().map(|g| g.get("entries").and_then(|e| e.as_array()).map_or(0, |e| e.len())).sum(),
+        _ => groups
+            .iter()
+            .map(|g| g.get("entries").and_then(|e| e.as_array()).map_or(0, |e| e.len()))
+            .sum(),
     };
-    anyhow::ensure!(n >= k.min_count(), "{} data has only {n} {} (expected {}+), not cached", k.name(), if k == Kind::Filters { "groups" } else { "entries" }, k.min_count());
+    anyhow::ensure!(
+        n >= k.min_count(),
+        "{} data has only {n} {} (expected {}+), not cached",
+        k.name(),
+        if k == Kind::Filters { "groups" } else { "entries" },
+        k.min_count()
+    );
     Ok(n)
 }
 
@@ -166,7 +178,12 @@ pub fn parse_items(body: &str) -> Result<Vec<ItemEntry>> {
                 Some(n) => format!("{n} {}", e.type_),
                 None => e.type_.clone(),
             });
-            out.push(ItemEntry { text, name: e.name.filter(|n| !n.is_empty()), type_: e.type_, group: group.clone() });
+            out.push(ItemEntry {
+                text,
+                name: e.name.filter(|n| !n.is_empty()),
+                type_: e.type_,
+                group: group.clone(),
+            });
         }
     }
     Ok(out)
@@ -180,7 +197,12 @@ pub fn parse_static(body: &str) -> Result<Vec<StaticEntry>> {
         for e in grp.entries {
             // "sep" entries are section headings ("Uncut Support Gems"), not items.
             if !e.id.is_empty() && e.id != "sep" && !e.text.is_empty() {
-                out.push(StaticEntry { id: e.id, text: e.text, group: group.clone(), image: e.image.filter(|x| !x.is_empty()) });
+                out.push(StaticEntry {
+                    id: e.id,
+                    text: e.text,
+                    group: group.clone(),
+                    image: e.image.filter(|x| !x.is_empty()),
+                });
             }
         }
     }
@@ -192,14 +214,20 @@ pub fn parse_static(body: &str) -> Result<Vec<StaticEntry>> {
 pub fn static_entries() -> std::sync::Arc<Vec<StaticEntry>> {
     type Kept = Option<(std::time::SystemTime, std::sync::Arc<Vec<StaticEntry>>)>;
     static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
-    let Ok(mtime) = std::fs::metadata(path(Kind::Static)).and_then(|m| m.modified()) else { return Default::default() };
+    let Ok(mtime) = std::fs::metadata(path(Kind::Static)).and_then(|m| m.modified()) else {
+        return Default::default();
+    };
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((t, v)) = kept.as_ref()
         && *t == mtime
     {
         return v.clone();
     }
-    let v = std::sync::Arc::new(load_raw(Kind::Static).and_then(|b| parse_static(&b).ok()).unwrap_or_default());
+    let v = std::sync::Arc::new(
+        load_raw(Kind::Static)
+            .and_then(|b| parse_static(&b).ok())
+            .unwrap_or_default(),
+    );
     *kept = Some((mtime, v.clone()));
     v
 }
@@ -209,7 +237,23 @@ pub fn static_entries() -> std::sync::Arc<Vec<StaticEntry>> {
 /// from GGG's CDN like trade listing icons.
 pub fn icons() -> std::collections::HashMap<String, String> {
     Some(static_entries())
-        .map(|v| v.iter().cloned().filter_map(|e| e.image.map(|i| (e.text, if i.starts_with("http") { i } else { format!("https://web.poecdn.com{i}") }))).collect())
+        .map(|v| {
+            v.iter()
+                .cloned()
+                .filter_map(|e| {
+                    e.image.map(|i| {
+                        (
+                            e.text,
+                            if i.starts_with("http") {
+                                i
+                            } else {
+                                format!("https://web.poecdn.com{i}")
+                            },
+                        )
+                    })
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -219,7 +263,10 @@ pub fn icons() -> std::collections::HashMap<String, String> {
 pub fn resolve(text: &str, items: &[ItemEntry]) -> (Option<String>, Option<String>) {
     let t = text.trim();
     let eq = |a: &str| a.eq_ignore_ascii_case(t);
-    if let Some(e) = items.iter().find(|e| e.name.as_deref().is_some_and(eq) || (e.name.is_some() && eq(&e.text))) {
+    if let Some(e) = items
+        .iter()
+        .find(|e| e.name.as_deref().is_some_and(eq) || (e.name.is_some() && eq(&e.text)))
+    {
         return (e.name.clone(), Some(e.type_.clone()));
     }
     if let Some(e) = items.iter().find(|e| e.name.is_none() && (eq(&e.type_) || eq(&e.text))) {
@@ -228,7 +275,12 @@ pub fn resolve(text: &str, items: &[ItemEntry]) -> (Option<String>, Option<Strin
     let lower = t.to_lowercase();
     if let Some(e) = items
         .iter()
-        .filter(|e| e.name.is_some() && t.len() > e.type_.len() && t.is_char_boundary(t.len() - e.type_.len()) && lower.ends_with(&format!(" {}", e.type_.to_lowercase())))
+        .filter(|e| {
+            e.name.is_some()
+                && t.len() > e.type_.len()
+                && t.is_char_boundary(t.len() - e.type_.len())
+                && lower.ends_with(&format!(" {}", e.type_.to_lowercase()))
+        })
         .max_by_key(|e| e.type_.len())
     {
         let name = t[..t.len() - e.type_.len()].trim();
