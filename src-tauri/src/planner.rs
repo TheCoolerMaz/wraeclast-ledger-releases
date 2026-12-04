@@ -5,8 +5,10 @@
 //!
 //! The JSON comes from the PoB sidecar (`tree.lua` "planner"). This module only finds the folder
 //! and writes the file: on a click, one file per character (`<character name>.build`, replaced by
-//! the next send, never a history; a same-named file we didn't write is never replaced), only into a folder named `BuildPlanner`, nothing else of the game's is read or
-//! written.
+//! the next send of that character, never a history; a same-named file we didn't write is never
+//! replaced, and one another character sent is left alone: the next free `<name> (2).build` … is used),
+//! only into a folder named `BuildPlanner`, nothing else of the game's is read or written. Which
+//! character each file belongs to is noted in the app's own data (`planner-owners.json`), not in the file.
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -84,10 +86,27 @@ pub fn file_name(name: &str) -> String {
     format!("{}.build", if clean.is_empty() { DEFAULT_NAME } else { &clean })
 }
 
-/// Writes `build` (a Build object) as `<dir>/<name>.build`, replacing it if present. `dir` must be
-/// an existing folder named `BuildPlanner`. Written to a temporary name first and renamed, so the
-/// game's file watcher never reads half a file. Returns the path written.
-pub fn write(dir: &Path, build: &Value) -> Result<PathBuf> {
+/// Writes `build` (a Build object) as `<dir>/<name>.build`, replacing it if present and ours. `dir` must
+/// be an existing folder named `BuildPlanner`. `owner` (a character's id) keeps each character's file
+/// its own (`write_owned`). Written to a temporary name first and renamed, so the game's file watcher
+/// never reads half a file. Returns the path written.
+pub fn write(dir: &Path, build: &Value, owner: Option<&str>) -> Result<PathBuf> {
+    write_owned(dir, build, owner, &crate::data_dir("planner-owners.json"))
+}
+
+/// Whether the file at `path` was written by the app (its `author`).
+fn ours(path: &Path) -> bool {
+    std::fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| v.get("author").and_then(Value::as_str).map(|a| a == AUTHOR))
+        .unwrap_or(false)
+}
+
+/// `write` with the owners noted in `owners_file` (file path → owner id). With an owner: the file this
+/// owner was last sent to, else the first of `<name>.build`, `<name> (2).build` … that is free (absent, or
+/// ours with no owner noted). Without one: `<name>.build` when absent or ours.
+fn write_owned(dir: &Path, build: &Value, owner: Option<&str>, owners_file: &Path) -> Result<PathBuf> {
     if dir.file_name().and_then(|n| n.to_str()) != Some("BuildPlanner") {
         bail!("{} isn't the game's BuildPlanner folder", dir.display());
     }
@@ -101,22 +120,59 @@ pub fn write(dir: &Path, build: &Value) -> Result<PathBuf> {
     if build.get("passives").and_then(Value::as_array).is_none() {
         bail!("not a build: no passives");
     }
-    let path = dir.join(file_name(name));
-    // named after the character, the file could be one the player made: replace only our own
-    if let Ok(old) = std::fs::read(&path) {
-        let ours = serde_json::from_slice::<Value>(&old)
-            .ok()
-            .and_then(|v| v.get("author").and_then(Value::as_str).map(|a| a == AUTHOR))
-            .unwrap_or(false);
-        if !ours {
-            bail!(
-                "{} is already there and wasn't written by Wraeclast Ledger: rename or move it first",
-                path.display()
-            );
+    let first = dir.join(file_name(name));
+    let mut owners: std::collections::BTreeMap<String, String> = std::fs::read(owners_file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let key = |p: &Path| p.to_string_lossy().into_owned();
+    let path = match owner {
+        None => first,
+        Some(o) => {
+            let stem = first
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(DEFAULT_NAME)
+                .to_string();
+            let slots: Vec<PathBuf> = std::iter::once(first.clone())
+                .chain((2..=20).map(|i| dir.join(format!("{stem} ({i}).build"))))
+                .collect();
+            let mine = slots
+                .iter()
+                .find(|p| owners.get(&key(p)).is_some_and(|x| x == o) && (!p.exists() || ours(p)));
+            let free = || {
+                slots
+                    .iter()
+                    .find(|p| !p.exists() || (ours(p) && !owners.contains_key(&key(p))))
+            };
+            match mine.or_else(free) {
+                Some(p) => p.clone(),
+                None => bail!(
+                    "{} and its numbered copies are all taken: rename the character",
+                    first.display()
+                ),
+            }
         }
+    };
+    // named after the character, the file could be one the player made: replace only our own
+    if path.exists() && !ours(&path) {
+        bail!(
+            "{} is already there and wasn't written by Wraeclast Ledger: rename or move it first",
+            path.display()
+        );
     }
     let tmp = dir.join(".wraeclast-ledger.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(build)?).with_context(|| format!("writing {}", tmp.display()))?;
     std::fs::rename(&tmp, &path).with_context(|| format!("writing {}", path.display()))?;
+    if let Some(o) = owner {
+        // files gone from the folder (deleted in game or by hand) drop out of the notes
+        owners.retain(|p, _| Path::new(p).exists());
+        owners.insert(key(&path), o.to_string());
+        if let Some(d) = owners_file.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        std::fs::write(owners_file, serde_json::to_vec_pretty(&owners)?)
+            .with_context(|| format!("writing {}", owners_file.display()))?;
+    }
     Ok(path)
 }

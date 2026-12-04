@@ -469,12 +469,15 @@ const PLANNER_DIR_KEY = "tree.plannerDir";
 /** Send to game / Copy .build / the BuildPlanner folder, for any Build Planner file `make` builds. */
 export function PlannerSend({
   make,
+  owner,
   name,
   what,
   note,
   label = "Send to game",
 }: {
   make: () => Promise<PlannerBuild>;
+  /** The character the file belongs to: each character's sends replace only its own file. */
+  owner?: string;
   name?: string;
   what: string;
   note?: string;
@@ -500,7 +503,7 @@ export function PlannerSend({
     setBusy(true);
     setMsg(null);
     try {
-      const path = await api.plannerSend(dir, await make());
+      const path = await api.plannerSend(dir, await make(), owner);
       setMsg({
         ok: true,
         text: `Sent: in game it shows on the passive tree as "${name ?? "Wraeclast Ledger"}". The next send replaces it.`,

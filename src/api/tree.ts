@@ -268,7 +268,8 @@ export const treeCommands = {
   /** The game's BuildPlanner folder where it usually is (Windows Documents / Steam's Proton prefix). */
   plannerDir: () => invoke<string | null>("planner_dir"),
   /** Writes the build into the BuildPlanner folder (one file, replaced by the next send); the path written. */
-  plannerSend: (dir: string, build: PlannerBuild) => invoke<string>("planner_send", { dir, build }),
+  plannerSend: (dir: string, build: PlannerBuild, owner?: string) =>
+    invoke<string>("planner_send", { dir, build, owner: owner ?? null }),
   onTreeProgress: (f: (p: TreeProgress) => void): Promise<UnlistenFn> =>
     listen<TreeProgress>("tree-progress", (e) => f(e.payload)),
 };

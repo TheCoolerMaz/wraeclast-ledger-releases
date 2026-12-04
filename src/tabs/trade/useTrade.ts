@@ -197,9 +197,30 @@ export function useTradeSearch({
   const [err, setErr] = useState<string | null>(null);
   const busyRef = useRef(busy);
   busyRef.current = busy;
+  // Results are priced in the league they were searched in: its later pages are fetched with that league,
+  // a switch clears them, and answers that arrive after a switch are dropped.
+  const leagueNow = useRef(league);
+  leagueNow.current = league;
+  const searchedIn = useRef(league);
+  const shownLeague = useRef(league);
+  useEffect(() => {
+    if (shownLeague.current === league) return;
+    shownLeague.current = league;
+    setResult(null);
+    setRows([]);
+    rowsRef.current = [];
+    setScores({});
+    setAsked(0);
+    setErr(null);
+  }, [league]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** One fetch request: the next 10 listings of the current search. */
+  /** One fetch request: the next 10 listings of the current search, in the league it was searched in. */
   const fetchMore = async (r: TradeSearchOut, have: ListingRow[], from: number) => {
+    const inLeague = searchedIn.current;
+    if (inLeague !== leagueNow.current) {
+      setBusy("");
+      return;
+    }
     const ids = r.ids.slice(from, from + PAGE);
     setAsked(from);
     if (!ids.length) {
@@ -211,16 +232,16 @@ export function useTradeSearch({
     setBusy("fetch");
     try {
       const seen = new Set(have.map((x) => x.id));
-      const got = (await withTimeout(api.tradeFetch(league, r.query_id, ids))).filter(
-        (g) => !seen.has(g.id) && (seen.add(g.id), true),
-      );
+      const fetched = await withTimeout(api.tradeFetch(inLeague, r.query_id, ids));
+      if (leagueNow.current !== inLeague) return;
+      const got = fetched.filter((g) => !seen.has(g.id) && (seen.add(g.id), true));
       setAsked(from + ids.length);
       const all = [...have, ...got];
       rowsRef.current = all;
       setRows(all);
       scoreIds(got.map((g) => g.id));
     } catch (e) {
-      setErr(String(e));
+      if (leagueNow.current === inLeague) setErr(String(e));
     } finally {
       setBusy("");
       refreshLimits();
@@ -249,13 +270,20 @@ export function useTradeSearch({
     rowsRef.current = [];
     setScores({});
     setResult(null);
+    const inLeague = league;
+    searchedIn.current = inLeague;
     let r: TradeSearchOut;
     try {
-      r = await withTimeout(api.tradeSearch(league, st));
+      r = await withTimeout(api.tradeSearch(inLeague, st));
+      if (leagueNow.current !== inLeague) {
+        setBusy("");
+        refreshLimits();
+        return;
+      }
       setResult(r);
     } catch (e) {
       // Limiter refusals and site errors land here; the filters stay so Search can be pressed again.
-      setErr(String(e));
+      if (leagueNow.current === inLeague) setErr(String(e));
       setBusy("");
       refreshLimits();
       return;

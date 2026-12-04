@@ -112,7 +112,8 @@ export function useNarrow() {
  *  last used are also the default for a character that has none yet. */
 export function useTreeCharacter() {
   const [status, setStatus] = useState<PobStatus | null>(null);
-  const [data, setData] = useState<TreeData | null>(null);
+  // The tree data and the character it was loaded for (null: no character, the plain build)
+  const [loaded, setLoaded] = useState<{ data: TreeData; for: string | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   useEffect(() => prefs.setJson("tree.settings", settings), [settings]);
@@ -124,6 +125,9 @@ export function useTreeCharacter() {
   const [dpsSkill, setDpsSkill] = useState<number | null>(null);
   const [dpsLabel, setDpsLabel] = useState<string | null>(null);
   const character = status?.character ?? null;
+  // Only a tree loaded for the character shown drives the view and the optimiser: while another one's
+  // loads (or after its load failed) there is none.
+  const data = loaded && loaded.for === (character?.id ?? null) ? loaded.data : null;
   // the character whose state is loaded, and what was last written for it
   const stateFor = useRef<string | null>(null);
   const written = useRef<string>("");
@@ -138,14 +142,17 @@ export function useTreeCharacter() {
     const st = await api.pobStatus().catch((e) => ({ problem: null, build: null, error: String(e) }) as PobStatus);
     if (stale()) return;
     setStatus(st);
-    if (st.problem) return;
+    if (st.problem) {
+      setLoaded(null);
+      return;
+    }
     stateFor.current = null;
     let label: string | null = null;
     try {
       const t = await api.treeData();
       if (stale()) return;
-      setData(t);
       const c = st.character;
+      setLoaded({ data: t, for: c?.id ?? null });
       if (c) {
         const s = treeState(c, t.class);
         setSettings(s.settings);
@@ -171,6 +178,7 @@ export function useTreeCharacter() {
       }
     } catch (e) {
       if (stale()) return;
+      setLoaded(null);
       setErr(String(e));
     }
     if (stale()) return;

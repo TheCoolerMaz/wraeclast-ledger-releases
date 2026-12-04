@@ -413,7 +413,10 @@ pub fn tree_planner(args: &[String]) -> Result<()> {
             } else {
                 std::path::PathBuf::from(d)
             };
-            println!("wrote {}", wraeclast_ledger_lib::planner::write(&dir, &b)?.display());
+            println!(
+                "wrote {}",
+                wraeclast_ledger_lib::planner::write(&dir, &b, None)?.display()
+            );
         }
     }
     Ok(())

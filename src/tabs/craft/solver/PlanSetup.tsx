@@ -297,6 +297,7 @@ export function PlanOptionsSetup({
   solve,
   canSolve,
   stale,
+  repriced,
 }: {
   goal: PlanGoal;
   costs: PlanCosts;
@@ -312,6 +313,8 @@ export function PlanOptionsSetup({
   canSolve: boolean;
   /** Settings changed since the shown solve. */
   stale: boolean;
+  /** Solved at prices that have moved since (the result is still shown). */
+  repriced?: boolean;
 }) {
   const { targets, allow, setAllow } = goal;
   const {
@@ -488,7 +491,7 @@ export function PlanOptionsSetup({
       </details>
       <div className="cr-row cp-solve-row">
         <button className="primary" onClick={run} disabled={!canSolve || busy}>
-          {busy ? "Solving…" : stale ? "Solve again" : "Solve"}
+          {busy ? "Solving…" : stale || repriced ? "Solve again" : "Solve"}
         </button>
         {busy && (
           <button className="linkbtn" onClick={stop}>
@@ -501,6 +504,9 @@ export function PlanOptionsSetup({
           <span className="muted">Set what a new base costs (check its price above): starting over buys one.</span>
         )}
         {stale && !busy && <span className="muted">Settings changed since the last solve.</span>}
+        {repriced && !busy && (
+          <span className="muted">Prices have moved since this solve: its costs and route use the old ones.</span>
+        )}
       </div>
     </div>
   );

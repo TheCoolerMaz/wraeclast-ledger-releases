@@ -56,14 +56,15 @@ pub async fn check(app: &AppHandle) -> anyhow::Result<Option<Available>> {
 }
 
 /// Downloads the update the last check found (progress as `update-progress`: [bytes, total]), checks its
-/// signature, replaces the AppImage and restarts. Linux: only an AppImage can be replaced.
+/// signature, replaces the AppImage and restarts. Linux: only an AppImage can be replaced. The found update
+/// stays pending, so after a failed download Install can be tried again without another check.
 pub async fn install(app: &AppHandle) -> anyhow::Result<()> {
     let u = app
         .state::<Pending>()
         .0
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .take()
+        .clone()
         .ok_or_else(|| anyhow!("no update found yet: check first"))?;
     let h = app.clone();
     let (mut got, mut told) = (0u64, 0u64);

@@ -97,10 +97,10 @@ pub fn planner_dir() -> Option<String> {
 }
 
 /// Writes a Build Planner JSON into the game's BuildPlanner folder (one click, one file, replaced
-/// by the next send); returns the path written.
+/// by the next send of the same `owner`, a character's id); returns the path written.
 #[tauri::command(async)]
-pub fn planner_send(dir: String, build: serde_json::Value) -> CmdResult<String> {
-    planner::write(std::path::Path::new(&dir), &build)
+pub fn planner_send(dir: String, build: serde_json::Value, owner: Option<String>) -> CmdResult<String> {
+    planner::write(std::path::Path::new(&dir), &build, owner.as_deref())
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(err)
 }

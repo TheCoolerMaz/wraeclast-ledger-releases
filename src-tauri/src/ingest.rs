@@ -256,14 +256,16 @@ pub fn note_league_in_use(conn: &Connection, league: &str) -> Result<bool> {
 
 /// A trimmed league whose range now reaches hours it lost: those hours' `ingest_hour` rows are
 /// forgotten so the next sync fetches their pages again (each holds every league; `INSERT OR REPLACE`
-/// keeps the other leagues' rows as they were). True when any were.
+/// keeps the other leagues' rows as they were). Hours still below its range stay noted as trimmed, so a
+/// range widened again later fetches them too. One transaction. True when any were forgotten.
 pub fn restore_trimmed(conn: &Connection) -> Result<bool> {
-    let mut trimmed = trimmed_to(conn)?;
-    let Some(latest) = latest_ingested(conn)? else {
+    let tx = conn.unchecked_transaction()?;
+    let mut trimmed = trimmed_to(&tx)?;
+    let Some(latest) = latest_ingested(&tx)? else {
         return Ok(false);
     };
-    let oldest: i64 = conn.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?;
-    let ranges = effective_ranges(conn)?;
+    let oldest: i64 = tx.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?;
+    let ranges = effective_ranges(&tx)?;
     let (mut any, mut changed) = (false, false);
     for (name, to) in trimmed.clone() {
         // Older than every stored hour: fetched like any missing hour, if its range reaches there.
@@ -283,17 +285,56 @@ pub fn restore_trimmed(conn: &Connection) -> Result<bool> {
         if from > to {
             continue;
         }
-        any |= conn.execute(
+        any |= tx.execute(
             "DELETE FROM ingest_hour WHERE hour >= ?1 AND hour <= ?2",
             [from.max(oldest), to],
         )? > 0;
-        trimmed.remove(&name);
+        if from > oldest {
+            trimmed.insert(name, from - 3600);
+        } else {
+            trimmed.remove(&name);
+        }
         changed = true;
     }
     if changed {
-        db::kv_set(conn, KV_TRIMMED_TO, &serde_json::to_string(&trimmed)?)?;
+        db::kv_set(&tx, KV_TRIMMED_TO, &serde_json::to_string(&trimmed)?)?;
     }
+    tx.commit()?;
     Ok(any)
+}
+
+/// `kv` key: set once `repair_trim_gaps` has run on this database.
+const KV_GAPS_REPAIRED: &str = "ingest.trim_gaps_repaired";
+
+/// Once per database: a league kept for a number of hours whose oldest row is newer than its range
+/// start, with stored hours in between, is noted as trimmed up to just before that row, so
+/// `restore_trimmed` fetches those hours again. Older builds dropped the whole trim note when a range
+/// was widened only part of the way, so a later wider range never fetched the rest. A league that
+/// simply didn't exist yet in those hours costs one refetch of them.
+pub fn repair_trim_gaps(conn: &Connection) -> Result<()> {
+    if db::kv_get(conn, KV_GAPS_REPAIRED)?.is_some() {
+        return Ok(());
+    }
+    if let Some(latest) = latest_ingested(conn)? {
+        let oldest: i64 = conn.query_row("SELECT min(hour) FROM ingest_hour", [], |r| r.get(0))?;
+        let mut trimmed = trimmed_to(conn)?;
+        let mut changed = false;
+        for (l, r) in effective_ranges(conn)? {
+            let (Range::Hours { hours }, Some(first)) = (r.range(), l.first_hour) else {
+                continue;
+            };
+            let from = (latest - (hours - 1) * 3600).max(oldest);
+            if first > from && !trimmed.get(&l.name).is_some_and(|&t| t >= first - 3600) {
+                trimmed.insert(l.name, first - 3600);
+                changed = true;
+            }
+        }
+        if changed {
+            db::kv_set(conn, KV_TRIMMED_TO, &serde_json::to_string(&trimmed)?)?;
+        }
+    }
+    db::kv_set(conn, KV_GAPS_REPAIRED, "1")?;
+    Ok(())
 }
 
 /// Deletes each league's hours older than its range (`LeagueRange`; leagues kept back to their start
@@ -364,7 +405,10 @@ pub async fn sync(
     let window_start = latest - (HISTORY_DAYS * 24 - 1) * 3600;
     // A league whose range now reaches hours it lost gets them back (also done when the app changes a
     // range or shows a league; here for a range grown by itself, e.g. a league becoming the main one).
-    db_call(conn, |c| restore_trimmed(c))?;
+    db_call(conn, |c| {
+        repair_trim_gaps(c)?;
+        restore_trimmed(c)
+    })?;
     let floor = db_call(conn, |c| history_floor(c, window_start, latest))?;
     if db_call(conn, |c| prune(c, floor.keep_from))? > 0 {
         changed = true;

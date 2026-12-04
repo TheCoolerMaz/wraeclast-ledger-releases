@@ -167,6 +167,7 @@ export function CharacterTrees({
         </h4>
         <PlannerSend
           make={() => api.characterSend(c.id)}
+          owner={c.id}
           name={c.name}
           what={`Write ${c.name}'s Build Planner file into the game's BuildPlanner folder: ${sendWhat(c).toLowerCase()}`}
           note={sendWhat(c)}

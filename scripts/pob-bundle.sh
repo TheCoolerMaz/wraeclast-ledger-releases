@@ -38,9 +38,16 @@ if [ -n "${POB_SRC:-}" ]; then
     echo "$src is at $have, the pin is $POB_COMMIT (scripts/pob-pin.env; WL_POB_ANY=1 to bundle it anyway)" >&2
     exit 1
   fi
+  # the working tree is what's copied: local edits would ship under the commit's name
+  if [ -n "$(git -C "$src" status --porcelain -- src runtime LICENSE.md manifest.xml 2>/dev/null)" ]; then
+    [ "${WL_POB_ANY:-}" = 1 ] || { echo "$src has local changes (WL_POB_ANY=1 to bundle them anyway)" >&2; exit 1; }
+    have="$have+local-changes"
+  fi
+  pob_rev=$have
 else
+  pob_rev=$POB_COMMIT
   src=$CACHE/PathOfBuilding-PoE2
-  if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "$POB_COMMIT" ]; then
+  if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "$POB_COMMIT" ] || [ -n "$(git -C "$src" status --porcelain 2>/dev/null)" ]; then
     rm -rf "$src"
     git init -q "$src"
     git -C "$src" fetch -q --depth 1 "$POB_REPO" "$POB_COMMIT"
@@ -72,8 +79,11 @@ if [ "$(git -C "$lj" rev-parse HEAD 2>/dev/null)" != "$LUAJIT_COMMIT" ]; then
   git -C "$lj" -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
 cp "$lj/COPYRIGHT" "$OUT/pob/LICENSE-LuaJIT"
+lj_rev=$LUAJIT_COMMIT
 if [ -n "${LUAJIT:-}" ]; then
   cp "$LUAJIT" "$OUT/pob/bin/$exe"
+  # a binary from elsewhere: named by its digest, not the pin it may not be built from
+  lj_rev="external $(sha256sum "$LUAJIT" | cut -d' ' -f1)"
 elif (( windows )); then
   # MSVC (a Developer prompt's environment: CI's msvc-dev-cmd); static: no lua51.dll beside it
   command -v cl > /dev/null || { echo "no MSVC (cl) on PATH: run from a Developer prompt or pass LUAJIT=" >&2; exit 1; }
@@ -90,5 +100,5 @@ else
 fi
 chmod 755 "$OUT/pob/bin/$exe"
 
-printf 'PathOfBuilding-PoE2 %s\nLuaJIT %s\n' "$POB_COMMIT" "$LUAJIT_COMMIT" > "$OUT/pob/VERSIONS"
-echo "ok: $OUT/pob ($(du -sh "$OUT/pob" | cut -f1)), PoB ${POB_COMMIT:0:8}, LuaJIT ${LUAJIT_COMMIT:0:8}"
+printf 'PathOfBuilding-PoE2 %s\nLuaJIT %s\n' "$pob_rev" "$lj_rev" > "$OUT/pob/VERSIONS"
+echo "ok: $OUT/pob ($(du -sh "$OUT/pob" | cut -f1)), PoB ${pob_rev:0:8}, LuaJIT ${lj_rev:0:16}"

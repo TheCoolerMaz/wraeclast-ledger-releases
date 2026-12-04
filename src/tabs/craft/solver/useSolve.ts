@@ -24,11 +24,13 @@ import type { FromWorker, ToWorker } from "./craftPlanWorker";
 import type { PlanGoal } from "./usePlanGoal";
 import type { PlanCosts } from "./usePlanCosts";
 
-/** The last solve: the request's signatures (`sig` with the prices, `core` without), the name it's saved
- * under, its answer or error and the emulator check of it, and the request it answered. */
+/** The last solve: the request's signatures (`sig` with which prices there are, `core` without, `prices`
+ * the prices themselves), the name it's saved under, its answer or error and the emulator check of it, and
+ * the request it answered. */
 export type Done = {
   sig: string;
   core: string;
+  prices?: string;
   saved?: { name: string; at: number };
   d: { job: number; out?: SolveOut; error?: string; play?: Played; playError?: string; fromItem?: boolean };
   input: PlanInput;
@@ -137,6 +139,12 @@ export function usePlanInput({
   ]);
   // The Solver tab's pasted starting item is part of what's solved (its route and emulator runs).
   const startSig = item ? JSON.stringify(planItem(item)) : "";
+  // The prices solved at, by name: when they move (a sync, a price changed), the solve is still shown but
+  // flagged as solved at other prices.
+  const pricesSig = useMemo(
+    () => JSON.stringify([...prices].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+    [prices],
+  );
   const inputSig = useMemo(
     () =>
       input
@@ -198,6 +206,7 @@ export function usePlanInput({
     input,
     startSig,
     inputSig,
+    pricesSig,
     coreSig,
   };
 }
@@ -220,7 +229,7 @@ export function useSolve({
   desecratedWeight?: number;
   request: PlanRequest;
 }) {
-  const { input, inputSig, coreSig } = request;
+  const { input, inputSig, coreSig, pricesSig } = request;
   const [done, setDone] = useState<Done | null>(null);
   useEffect(() => {
     const f = (e: Event) => {
@@ -277,7 +286,7 @@ export function useSolve({
       .then((out) => {
         if (id !== job.current) return;
         const fromItem = !!item;
-        setDone({ sig: inputSig, core: coreSig, d: { job: id, out, fromItem }, input });
+        setDone({ sig: inputSig, core: coreSig, prices: pricesSig, d: { job: id, out, fromItem }, input });
         setBusy(false);
         if (base && out.converged && out.startValue != null)
           play(id, out.id, {
@@ -296,7 +305,7 @@ export function useSolve({
       })
       .catch((e) => {
         if (id !== job.current) return;
-        setDone({ sig: inputSig, core: coreSig, d: { job: id, error: String(e) }, input });
+        setDone({ sig: inputSig, core: coreSig, prices: pricesSig, d: { job: id, error: String(e) }, input });
         setBusy(false);
       });
   };

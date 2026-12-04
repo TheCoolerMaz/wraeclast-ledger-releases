@@ -24,6 +24,8 @@ export type Edit =
       /** The character's name in game when the new build came from there (no code pasted). */
       game?: string;
       /** The character it was fetched for. */ id?: string;
+      /** The build code the preview shows: what Update sends. */
+      code?: string;
       /** The character's base as it is now and what the new build does to its saved trees (null: the
        *  check failed; the change list then compares with the build shown). */
       check?: UpdateCheck | null;
@@ -130,12 +132,18 @@ export function useCharacterActions(characters: ReturnType<typeof useCharacters>
   // what a newer build changes: against the character's own base (not a tree variant in use), and
   // which saved trees lose nodes on it
   const updateCheck = (id: string, next: string) => api.characterUpdateCheck(id, next).catch(() => null);
+  // The code in the input now, so an answer for a code edited meanwhile is dropped.
+  const codeNow = useRef(code);
+  codeNow.current = code;
   const check = () =>
     run(async () => {
       if (!c) return;
-      const p = await api.pobPreview(code);
-      const chk = await updateCheck(c.id, code);
-      setEdit({ kind: "update", preview: p, id: c.id, check: chk });
+      const id = c.id;
+      const checked = code;
+      const p = await api.pobPreview(checked);
+      const chk = await updateCheck(id, checked);
+      if (activeId.current !== id || codeNow.current !== checked) return;
+      setEdit({ kind: "update", preview: p, id, check: chk, code: checked });
     });
   // after an update: what to do next with the newer build (cleared on another character or action)
   const [updated, setUpdated] = useState<string | null>(null);
@@ -144,17 +152,19 @@ export function useCharacterActions(characters: ReturnType<typeof useCharacters>
     if (edit) setUpdated(null);
   }, [edit]);
   // The update goes to the character it was fetched or checked for, never one picked meanwhile.
+  // It sends the code the preview was made from, never the input as edited since.
   const update = () => {
-    if (!c) return;
-    if (edit?.kind === "update" && edit.id && edit.id !== c.id) {
+    if (!c || edit?.kind !== "update" || !edit.preview || edit.code == null) return;
+    if (edit.id !== c.id) {
       setErr("Another character was picked meanwhile: fetch or check its update again.");
       setEdit(null);
       return;
     }
     const name = c.name;
-    const gameName = edit?.kind === "update" ? edit.game : undefined;
+    const next = edit.code;
+    const gameName = edit.game;
     return act(
-      () => api.characterUpdate(c.id, code, gameName),
+      () => api.characterUpdate(c.id, next, gameName),
       () => setUpdated(name),
     );
   };

@@ -121,13 +121,26 @@ export function CraftPlanner({
   const solve = useSolve({ pool, base, ilvl, item, desecratedWeight, request });
   useOpenedSolve({ opened, onOpenedTaken, pool, goal, costs, request, solve });
   const { targets, anointPick, anointDiv } = goal;
-  const { input, inputSig, coreSig, startSig, itemPrices, setItemPrices, setSalvage, runAfter, setRunAfter } = request;
+  const {
+    input,
+    inputSig,
+    coreSig,
+    pricesSig,
+    startSig,
+    itemPrices,
+    setItemPrices,
+    setSalvage,
+    runAfter,
+    setRunAfter,
+  } = request;
   const { done, busy, playing, run } = solve;
   const current = !!done && (done.saved ? done.core === coreSig : done.sig === inputSig);
   const result = done && !done.d.error && current ? (done.d.out ?? null) : null;
   const { here, route, fromItem, playbook, freshPb } = useSolveView(result, item);
   const fresh = result ? result.startValue : null;
   const stale = done && !current;
+  // An unsaved solve whose prices have moved since: still shown, flagged, and offered again.
+  const repriced = !!done && !done.saved && current && !!done.prices && done.prices !== pricesSig;
   // The settings the shown solve is saved or followed with.
   const now: PlanNow = { pool, base, ilvl, item, goal, costs, granted, notables, freshPb };
   const saving = useSaveSolve({
@@ -201,6 +214,7 @@ export function CraftPlanner({
       solve={solve}
       canSolve={!!input}
       stale={!!stale}
+      repriced={repriced}
     />
   );
   return (

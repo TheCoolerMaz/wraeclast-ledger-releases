@@ -33,7 +33,7 @@ RUSTFLAGS=${RUSTFLAGS:-}
 for r in "${remap[@]}"; do RUSTFLAGS+=" --remap-path-prefix=$r=~"; done
 export RUSTFLAGS
 # PoB + luajit for the app to bundle (a resource in tauri.dist.conf.json; cached after the first run)
-scripts/pob-bundle.sh
+bash scripts/pob-bundle.sh
 npx tauri build --config "$(native "$PWD/src-tauri/tauri.dist.conf.json")" --features updater "$@"
 bin=$CARGO_TARGET_DIR/release/wraeclast-ledger
 (( windows )) && bin=$bin.exe

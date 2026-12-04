@@ -57,7 +57,8 @@
 //!   ledger craft-import FILE|- [--json]   a Craft of Exile simulator export read against the
 //!                                        data: base, steps, what isn't read (offline)
 //!
-//! Each command is a function in the module for its area (`main` only opens the database and dispatches):
+//! Each command is a function in the module for its area (`main` only dispatches, opening the database
+//! for the commands that read it; `help` and unknown commands never touch it):
 //! `data` (sync, leagues, health), `market` (board, series, liquidity, markets, gold), `spreads` (flips),
 //! `trade_site` (the trade site and Find best), `crafting` (crafting data and the solver), `character`
 //! (characters, plans, PoB headless, the passive tree). Each one gets the whole argument list, so `args[0]` is
@@ -74,30 +75,34 @@ mod trade_site;
 use anyhow::{Result, bail};
 use wraeclast_ledger_lib::{db, db_path};
 
+const USAGE: &str = "usage: ledger sync | leagues | board LEAGUE [UNIT] [N] [--json] | series LEAGUE ITEM QUOTE [HOURS] [--json] | spreads LEAGUE [N] [SHARE%] [ORDER_DIV] [DIV_PER_1M_GOLD] | gold LEAGUE [N|--json] | liquidity LEAGUE [NAME|--json] | markets LEAGUE [NAME|--json] | flip LEAGUE A B | trade-data | trade-search LEAGUE TEXT | trade-fetch LEAGUE QUERY_ID IDS | trade-price [FILE] [--send LEAGUE] | trade-query FILE [--send LEAGUE] | trade-limits | characters [--json] | plan-archetypes [--json] | plan-template ARCHETYPE LEVEL [--mods M] [--out FILE] [--json] | pob-build FILE [--json] | pob-gems BUILD_FILE [--dps-skill L] [--json] | pob-score BUILD_FILE FETCH_JSON [--json] | pob-score BUILD_FILE ITEM_TEXT… --text | trade-find-best BUILD_FILE SLOT [--weights S=W,…] [--json] [--link LEAGUE] | tree-data [BUILD_FILE] [--json] | tree-skills BUILD_FILE | tree-opt BUILD_FILE [REQ_JSON] [--json] | tree-planner BUILD_FILE [--name NAME] [--send DIR|default]";
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let path = db_path();
-    let conn = db::open(&path)?;
+    let open = || db::open(&path);
 
     match args.first().map(String::as_str) {
+        None | Some("help" | "--help" | "-h") => println!("{USAGE}"),
         // exchange data
-        Some("sync") => data::sync(conn, &path).await?,
-        Some("backfill") => data::backfill(conn, &args).await?,
+        Some("sync") => data::sync(open()?, &path).await?,
+        Some("backfill") => data::backfill(open()?, &args).await?,
         Some("items-snapshot") => data::items_snapshot(&args).await?,
-        Some("health") => data::health(&conn, &args)?,
-        Some("leagues") => data::leagues(&conn, &args)?,
-        Some("league-range") => data::league_range(&conn, &args)?,
+        Some("health") => data::health(&open()?, &args)?,
+        Some("leagues") => data::leagues(&open()?, &args)?,
+        Some("league-range") => data::league_range(&open()?, &args)?,
         // market
-        Some("board") => market::board(&conn, &args)?,
-        Some("liquidity") => market::liquidity(&conn, &args)?,
-        Some("markets") => market::markets(&conn, &args)?,
-        Some("gold") => market::gold(&conn, &args)?,
-        Some("series") => market::series(&conn, &args)?,
+        Some("board") => market::board(&open()?, &args)?,
+        Some("liquidity") => market::liquidity(&open()?, &args)?,
+        Some("markets") => market::markets(&open()?, &args)?,
+        Some("gold") => market::gold(&open()?, &args)?,
+        Some("series") => market::series(&open()?, &args)?,
         // spreads
-        Some("spreads") => spreads::spreads(&conn, &args)?,
-        Some("spreads-json") => spreads::spreads_json(&conn, &args)?,
-        Some("flip") => spreads::flip(&conn, &args)?,
+        // `flips` / `flips-json`: the names before the tab was renamed, kept for existing scripts
+        Some("spreads" | "flips") => spreads::spreads(&open()?, &args)?,
+        Some("spreads-json" | "flips-json") => spreads::spreads_json(&open()?, &args)?,
+        Some("flip") => spreads::flip(&open()?, &args)?,
         // crafting
         Some("craft-data") => crafting::craft_data(&args).await?,
         Some("craft-pool") => crafting::craft_pool(&args)?,
@@ -108,11 +113,11 @@ async fn main() -> Result<()> {
         Some("craft-import") => crafting::craft_import(&args)?,
         // trade site
         Some("trade-data") => trade_site::trade_data(&args).await?,
-        Some("trade-search") => trade_site::trade_search(&conn, &args).await?,
-        Some("trade-fetch") => trade_site::trade_fetch(&conn, &args).await?,
-        Some("trade-price") => trade_site::trade_price(&conn, &args).await?,
-        Some("trade-query") => trade_site::trade_query(&conn, &args).await?,
-        Some("trade-rows") => trade_site::trade_rows(&conn, &args)?,
+        Some("trade-search") => trade_site::trade_search(&open()?, &args).await?,
+        Some("trade-fetch") => trade_site::trade_fetch(&open()?, &args).await?,
+        Some("trade-price") => trade_site::trade_price(&open()?, &args).await?,
+        Some("trade-query") => trade_site::trade_query(&open()?, &args).await?,
+        Some("trade-rows") => trade_site::trade_rows(&open()?, &args)?,
         Some("trade-limits") => trade_site::print_limits(),
         // characters, plans, PoB headless, the passive tree
         Some("characters") => character::characters(&args)?,
@@ -126,9 +131,7 @@ async fn main() -> Result<()> {
         Some("tree-planner") => character::tree_planner(&args)?,
         Some("trade-find-best") => trade_site::trade_find_best(&args)?,
         Some("pob-score") => character::pob_score(&args)?,
-        _ => bail!(
-            "usage: ledger sync | leagues | board LEAGUE [UNIT] [N] [--json] | series LEAGUE ITEM QUOTE [HOURS] [--json] | spreads LEAGUE [N] [SHARE%] [ORDER_DIV] [DIV_PER_1M_GOLD] | gold LEAGUE [N|--json] | liquidity LEAGUE [NAME|--json] | markets LEAGUE [NAME|--json] | flip LEAGUE A B | trade-data | trade-search LEAGUE TEXT | trade-fetch LEAGUE QUERY_ID IDS | trade-price [FILE] [--send LEAGUE] | trade-query FILE [--send LEAGUE] | trade-limits | characters [--json] | plan-archetypes [--json] | plan-template ARCHETYPE LEVEL [--mods M] [--out FILE] [--json] | pob-build FILE [--json] | pob-gems BUILD_FILE [--dps-skill L] [--json] | pob-score BUILD_FILE FETCH_JSON [--json] | pob-score BUILD_FILE ITEM_TEXT… --text | trade-find-best BUILD_FILE SLOT [--weights S=W,…] [--json] [--link LEAGUE] | tree-data [BUILD_FILE] [--json] | tree-skills BUILD_FILE | tree-opt BUILD_FILE [REQ_JSON] [--json] | tree-planner BUILD_FILE [--name NAME] [--send DIR|default]"
-        ),
+        _ => bail!(USAGE),
     }
     Ok(())
 }
